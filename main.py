@@ -4,9 +4,12 @@ import os
 from ultralytics import YOLO
 import time
 
-# Install required packages if not already installed
-# Uncomment if needed:
-# !pip install ultralytics opencv-python
+# Best to use a virtual environment to avoid conflicts with other packages. Set that up by:
+# python -m venv yolov8-env
+# source yolov8-env/bin/activate  # On Windows use: yolov8-env\Scripts\activate
+# Then install the required packages in that environment.
+# pip install ultralytics opencv-python
+
 
 def run_on_image(model, image_path, conf=0.25):
     """Run YOLOv8 pose detection on a single image"""
