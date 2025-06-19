@@ -1,0 +1,127 @@
+import cv2
+import numpy as np
+import os
+from ultralytics import YOLO
+import time
+
+# Install required packages if not already installed
+# Uncomment if needed:
+# !pip install ultralytics opencv-python
+
+def run_on_image(model, image_path, conf=0.25):
+    """Run YOLOv8 pose detection on a single image"""
+    # Load image
+    img = cv2.imread(image_path)
+    if img is None:
+        print(f"Error: Could not load image from {image_path}")
+        return None
+    
+    # Run inference
+    results = model.predict(source=img, conf=float(conf), save=False, verbose=False)
+    
+    # Visualize results
+    for result in results:
+        # Get keypoints
+        if result.keypoints is not None:
+            keypoints = result.keypoints.data
+            
+            # Draw keypoints and skeletons
+            annotated_frame = result.plot()
+            
+            # Display additional info
+            for i, kps in enumerate(keypoints):
+                # kps shape: [17, 3] - x, y, confidence for each keypoint
+                confidence = kps[:, 2].mean().item()
+                cv2.putText(
+                    annotated_frame, 
+                    f"Person {i+1}, Conf: {confidence:.2f}", 
+                    (int(kps[0, 0]), int(kps[0, 1] - 10)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2
+                )
+            
+            return annotated_frame
+    return None
+
+def run_on_webcam(model, conf=0.25):
+    """Run YOLOv8 pose detection on webcam feed"""
+    # Initialize webcam
+    cap = cv2.VideoCapture(0)
+    if not cap.isOpened():
+        print("Error: Could not open webcam.")
+        return
+    
+    print("Press 'q' to quit")
+    
+    while True:
+        # Read frame from webcam
+        ret, frame = cap.read()
+        if not ret:
+            print("Error: Failed to capture image")
+            break
+        
+        # Run inference
+        start_time = time.time()
+        results = model.predict(source=frame, conf=float(conf), verbose=False)
+        inference_time = time.time() - start_time
+        
+        # Process results
+        annotated_frame = frame.copy()
+        
+        for result in results:
+            # Get keypoints
+            if result.keypoints is not None:
+                # Draw keypoints and skeletons
+                annotated_frame = result.plot()
+                # Print keypoints for each person detected
+                keypoints = result.keypoints.data
+                for i, kps in enumerate(keypoints):
+                    print(f"\nPerson {i+1} keypoints:")
+                    for j, (x, y, conf) in enumerate(kps):
+                        if conf > 0:  # Only print if confidence is above 0
+                            print(f"Keypoint {j}: x={x:.1f}, y={y:.1f}, confidence={conf:.2f}")
+        
+        # Display FPS
+        fps = 1.0 / inference_time
+        cv2.putText(
+            annotated_frame, 
+            f"FPS: {fps:.2f}", 
+            (10, 30), 
+            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2
+        )
+        
+        # Display the result
+        cv2.imshow("YOLOv8 Pose Estimation", annotated_frame)
+        
+        # Break the loop if 'q' is pressed
+        if cv2.waitKey(1) & 0xFF == ord('q'):
+            break
+    
+    # Release resources
+    cap.release()
+    cv2.destroyAllWindows()
+
+def main():
+    print("Loading YOLOv8 pose model...")
+    # Load a pretrained YOLOv8 pose model
+    model = YOLO('yolov8l-pose.pt')  # Use the smallest model variant (nano)
+    
+    # Choose the mode (uncomment one):
+    
+    # 1. Run on a sample image
+    # If you want to run on your own image, replace 'path/to/your/image.jpg'
+    # image_path = 'path/to/your/image.jpg'
+    # if os.path.exists(image_path):
+    #     result_img = run_on_image(model, image_path)
+    #     if result_img is not None:
+    #         cv2.imshow("YOLOv8 Pose Result", result_img)
+    #         cv2.waitKey(0)
+    #         cv2.destroyAllWindows()
+    # else:
+    #     print(f"Image not found at {image_path}")
+    
+    # 2. Run on webcam (default)
+    print("Starting webcam pose detection...")
+    run_on_webcam(model)
+
+if __name__ == "__main__":
+    main()
