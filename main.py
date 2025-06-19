@@ -30,12 +30,13 @@ def run_on_image(model, image_path, conf=0.25):
             
             # Display additional info
             for i, kps in enumerate(keypoints):
-                # kps shape: [17, 3] - x, y, confidence for each keypoint
-                confidence = kps[:, 2].mean().item()
+                # Only use keypoints 5-10
+                selected_kps = kps[5:11]  # Upper bound is exclusive
+                confidence = selected_kps[:, 2].mean().item()
                 cv2.putText(
                     annotated_frame, 
                     f"Person {i+1}, Conf: {confidence:.2f}", 
-                    (int(kps[0, 0]), int(kps[0, 1] - 10)),
+                    (int(kps[5, 0]), int(kps[5, 1] - 10)),  # Using keypoint 5 as anchor point
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2
                 )
             
@@ -76,7 +77,9 @@ def run_on_webcam(model, conf=0.25):
                 keypoints = result.keypoints.data
                 for i, kps in enumerate(keypoints):
                     print(f"\nPerson {i+1} keypoints:")
-                    for j, (x, y, conf) in enumerate(kps):
+                    # Only loop through keypoints 5-10 (upper bound exclusive)
+                    for j in range(5, 11):
+                        x, y, conf = kps[j]
                         if conf > 0:  # Only print if confidence is above 0
                             print(f"Keypoint {j}: x={x:.1f}, y={y:.1f}, confidence={conf:.2f}")
         
@@ -103,7 +106,7 @@ def run_on_webcam(model, conf=0.25):
 def main():
     print("Loading YOLOv8 pose model...")
     # Load a pretrained YOLOv8 pose model
-    model = YOLO('yolov8l-pose.pt')  # Use the smallest model variant (nano)
+    model = YOLO('yolov8n-pose.pt')  # Use the smallest model variant (nano)
     
     # Choose the mode (uncomment one):
     
