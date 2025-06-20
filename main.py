@@ -137,11 +137,23 @@ def main():
     if os.path.exists(image_path):
         result_img = run_on_image(model, image_path)
         if result_img is not None:
+            # Add instructions directly on the image
+            cv2.putText(
+                result_img,
+                "Press any key to exit",
+                (10, 30),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2
+            )
+        
             cv2.imshow("YOLOv8 Pose Result", result_img)
-            cv2.waitKey(0)
+            cv2.waitKey(0)  # Wait for a single keypress
             cv2.destroyAllWindows()
+            print("Image window closed")
+        else:
+            print("No pose detection results")
     else:
         print(f"Image not found at {image_path}")
+
 
 
     
