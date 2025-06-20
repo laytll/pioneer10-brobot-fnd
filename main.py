@@ -42,6 +42,21 @@ def run_on_image(model, image_path, conf=0.25):
                     (int(kps[5, 0]), int(kps[5, 1] - 10)),  # Using keypoint 5 as anchor point
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2
                 )
+
+        for result in results:
+            # Get keypoints
+            if result.keypoints is not None:
+            # Draw keypoints and skeletons
+                annotated_frame = result.plot()
+                # Print keypoints for each person detected
+                keypoints = result.keypoints.data
+                for i, kps in enumerate(keypoints):
+                    print(f"\nPerson {i+1} keypoints:")
+                    # Loop through all keypoints (0-16)
+                    for j in range(17):  # YOLOv8 pose model has 17 keypoints
+                        x, y, conf = kps[j]
+                        if conf > 0:  # Only print if confidence is above 0
+                            print(f"Keypoint {j}: x={x:.1f}, y={y:.1f}, confidence={conf:.2f}")
             
             return annotated_frame
     return None
@@ -112,22 +127,27 @@ def main():
     model = YOLO('yolov8n-pose.pt')  # Use the smallest model variant (nano)
     
     # Choose the mode (uncomment one):
+
+    # up /Users/liamlayton/pythonYoloTest/shoulderPressImage/shoulder press_200451.jpg
+    # down /Users/liamlayton/pythonYoloTest/shoulderPressImage/shoulder press_200441.jpg
     
     # 1. Run on a sample image
     # If you want to run on your own image, replace 'path/to/your/image.jpg'
-    # image_path = 'path/to/your/image.jpg'
-    # if os.path.exists(image_path):
-    #     result_img = run_on_image(model, image_path)
-    #     if result_img is not None:
-    #         cv2.imshow("YOLOv8 Pose Result", result_img)
-    #         cv2.waitKey(0)
-    #         cv2.destroyAllWindows()
-    # else:
-    #     print(f"Image not found at {image_path}")
+    image_path = '/Users/liamlayton/pythonYoloTest/shoulderPressImage/shoulder press_200441.jpg'
+    if os.path.exists(image_path):
+        result_img = run_on_image(model, image_path)
+        if result_img is not None:
+            cv2.imshow("YOLOv8 Pose Result", result_img)
+            cv2.waitKey(0)
+            cv2.destroyAllWindows()
+    else:
+        print(f"Image not found at {image_path}")
+
+
     
     # 2. Run on webcam (default)
-    print("Starting webcam pose detection...")
-    run_on_webcam(model)
+    # print("Starting webcam pose detection...")
+    # run_on_webcam(model)
 
 if __name__ == "__main__":
     main()
