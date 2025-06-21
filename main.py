@@ -62,7 +62,7 @@ def run_on_image(model, image_path, conf=0.25):
     return None
 
 def run_on_webcam(model, conf=0.25):
-    """Run YOLOv8 pose detection on webcam feed"""
+    """Run YOLOv8 pose detection on webcam feed - single person mode"""
     # Initialize webcam
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
@@ -70,7 +70,11 @@ def run_on_webcam(model, conf=0.25):
         return
     
     print("Press 'q' to quit")
-    print("Displaying ALL keypoints with index numbers")
+    print("SINGLE PERSON MODE: Displaying keypoints with index numbers")
+    
+    # Increase these parameters to filter out false positives
+    person_conf = 0.5  # Higher confidence for person detection
+    keypoint_conf = 0.3  # Higher threshold for keypoints
     
     while True:
         # Read frame from webcam
@@ -79,53 +83,85 @@ def run_on_webcam(model, conf=0.25):
             print("Error: Failed to capture image")
             break
         
-        # Run inference
+        # Run inference with higher confidence threshold
         start_time = time.time()
-        results = model.predict(source=frame, conf=float(conf), verbose=False)
+        results = model.predict(
+            source=frame, 
+            conf=float(person_conf),  # Higher person detection threshold
+            verbose=False
+        )
         inference_time = time.time() - start_time
         
         # Process results
         annotated_frame = frame.copy()
         
-        for result in results:
-            # Get keypoints
-            if result.keypoints is not None:
-                # Draw keypoints and skeletons
-                annotated_frame = result.plot()
-                keypoints = result.keypoints.data
+        # Single person mode - only process the first/best detection
+        if len(results) > 0:
+            result = results[0]  # Take only the first result
+            
+        # Get keypoints
+        if result.keypoints is not None and len(result.keypoints.data) > 0:
+            # Get the person with highest confidence (usually the first one)
+            keypoints = result.keypoints.data
+            
+            # Filter by size - keep only the largest detection
+            if len(keypoints) > 1:
+                # Calculate bounding box area for each person based on keypoints
+                areas = []
+                for kps in keypoints:
+                    valid_kps = kps[kps[:, 2] > keypoint_conf]
+                    if len(valid_kps) > 0:
+                        x_min, y_min = valid_kps[:, :2].min(axis=0)
+                        x_max, y_max = valid_kps[:, :2].max(axis=0)
+                        area = (x_max - x_min) * (y_max - y_min)
+                        areas.append(area)
+                    else:
+                        areas.append(0)
                 
-                # Print keypoints for each person detected
-                for i, kps in enumerate(keypoints):
-                    print(f"\nPerson {i+1} keypoints:")
-                    
-                    # Loop through ALL keypoints
-                    for j in range(len(kps)):
-                        x, y, conf = kps[j]
-                        if conf > 0:  # Only print and label if confidence is above 0
-                            print(f"Keypoint {j}: x={x:.1f}, y={y:.1f}, confidence={conf:.2f}")
-                            
-                            # Draw keypoint index on the image
-                            cv2.putText(
-                                annotated_frame,
-                                f"{j}",  # Just the keypoint index number
-                                (int(x) + 5, int(y) - 5),  # Position slightly offset from point
-                                cv2.FONT_HERSHEY_SIMPLEX,
-                                0.5,  # Font scale
-                                (0, 0, 255),  # Red color
-                                1  # Line thickness
-                            )
-        
-        # Display FPS
-        fps = 1.0 / inference_time
-        cv2.putText(
-            annotated_frame, 
-            f"FPS: {fps:.2f}", 
-            (10, 30), 
-            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2
-        )
+                # Get index of largest detected person
+                if areas:
+                    best_idx = np.argmax(areas)
+                    keypoints = keypoints[best_idx:best_idx+1]
+                    print(f"Multiple people detected! Keeping only the largest one.")
+            
+            # Check if we still have valid keypoints after filtering
+            if len(keypoints) > 0:
+                # Draw keypoints and skeletons for the single person
+                annotated_frame = result.plot()
+                
+                # Print keypoints for the single person
+                kps = keypoints[0]  # First (and only) person
+                
+                # Loop through ALL keypoints with higher confidence threshold
+                for j in range(len(kps)):
+                    x, y, conf = kps[j]
+                    if conf > keypoint_conf:  # Only show high confidence keypoints
+                        print(f"Keypoint {j}: x={x:.1f}, y={y:.1f}, confidence={conf:.2f}")
+
+                        # Draw keypoint index on the image
+                        cv2.putText(
+                            annotated_frame,
+                            f"{j}",  # Just the keypoint index number
+                            (int(x) + 5, int(y) - 5),  # Position slightly offset from point
+                            cv2.FONT_HERSHEY_SIMPLEX,
+                            0.5,  # Font scale
+                            (0, 0, 255),  # Red color
+                            1  # Line thickness
+                        )
+            else:
+                # No valid person found after filtering
+                cv2.putText(
+                    annotated_frame,
+                    "No valid person detected",
+                    (50, 100),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    1,
+                    (0, 0, 255),
+                    2
+                )
         
         # Display the result
-        cv2.imshow("YOLOv8 Pose Estimation (All Keypoints)", annotated_frame)
+        cv2.imshow("YOLOv8 Pose Estimation (Single Person)", annotated_frame)
         
         # Break the loop if 'q' is pressed
         if cv2.waitKey(1) & 0xFF == ord('q'):
@@ -134,7 +170,7 @@ def run_on_webcam(model, conf=0.25):
     # Release resources
     cap.release()
     cv2.destroyAllWindows()
-       
+
 def main():
     print("Loading YOLOv8 pose model...")
     # Load a pretrained YOLOv8 pose model
