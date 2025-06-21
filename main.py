@@ -181,34 +181,61 @@ def main():
     # 1. Run on a sample image, using dataset from https://www.kaggle.com/datasets/hasyimabdillah/workoutexercises-images?select=shoulder+press
     # If you want to run on your own image, replace 'path/to/your/image.jpg'
     
-    # # image_path = '/Users/liamlayton/pythonYoloTest/shoulderPressImage/shoulder press_200441.jpg' #down
-    # image_path = '/Users/liamlayton/pythonYoloTest/shoulderPressImage/shoulder press_200451.jpg' #up
-    # if os.path.exists(image_path):
-    #     result_img = run_on_image(model, image_path)
-    #     if result_img is not None:
-    #         # Add instructions directly on the image
-    #         cv2.putText(
-    #             result_img,
-    #             "Press any key to exit",
-    #             (10, 30),
-    #             cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2
-    #         )
+    # image_path = './shoulderPressImage/shoulder press_200441.jpg' #down
+    # image_path = './shoulderPressImage/shoulder press_200451.jpg' #up
+    image_path = 'shoulderPressImage/shoulder press_g10.jpg'
+    if os.path.exists(image_path):
+        result_img = run_on_image(model, image_path)
+        if result_img is not None:
+            # Add instructions directly on the image
+            cv2.putText(
+                result_img,
+                "Press any key to exit",
+                (10, 30),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2
+            )
+            # Draw keypoint index on the image
+            cv2.putText(
+                result_img,
+                "Keypoints are numbered 0-16",
+                (10, 60),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255), 2
+            )
+            
+            # Get keypoints from the results
+            results = model.predict(source=image_path, conf=0.25, save=False, verbose=False)
+            for result in results:
+                if result.keypoints is not None:
+                    keypoints = result.keypoints.data
+                    for person in keypoints:
+                        for j in range(len(person)):
+                            x, y, conf = person[j]
+                            if conf > 0:  # Only show confident keypoints
+                                cv2.putText(
+                                    result_img,
+                                    f"{j}",  # Display keypoint index
+                                    (int(x) + 5, int(y) - 5),  # Offset text slightly from point
+                                    cv2.FONT_HERSHEY_SIMPLEX,
+                                    0.7,  # Font scale
+                                    (255, 255, 0),  # Red color
+                                    2  # Line thickness
+                                )
         
-    #         cv2.imshow("YOLOv8 Pose Result", result_img)
-    #         cv2.waitKey(0)  # Wait for a single keypress
-    #         cv2.destroyAllWindows()
-    #         print("Image window closed")
-    #     else:
-    #         print("No pose detection results")
-    # else:
-    #     print(f"Image not found at {image_path}")
+            cv2.imshow("YOLOv8 Pose Result", result_img)
+            cv2.waitKey(0)  # Wait for a single keypress
+            cv2.destroyAllWindows()
+            print("Image window closed")
+        else:
+            print("No pose detection results")
+    else:
+        print(f"Image not found at {image_path}")
 
 
 
     
     # 2. Run on webcam (default)
-    print("Starting webcam pose detection...")
-    run_on_webcam(model)
+    # print("Starting webcam pose detection...")
+    # run_on_webcam(model)
 
 if __name__ == "__main__":
     main()
