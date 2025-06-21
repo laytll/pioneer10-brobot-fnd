@@ -3,7 +3,13 @@
 <head>
     <title>YOLOv8 Pose Estimation</title>
     <style>
-        body { display: flex; flex-direction: row; align-items: flex-start; }
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+        }
         .main-content { flex: 1; }
         .sidebar {
             display: flex;
@@ -23,9 +29,42 @@
             width: 50%;
         }
         pre { font-size: 14px; }
+        .nav {
+            position: absolute;
+            top: 20px;
+            right: 40px;
+        }
+        .nav a {
+            background: #007bff;
+            color: #fff;
+            padding: 10px 18px;
+            border-radius: 5px;
+            text-decoration: none;
+            font-weight: bold;
+            margin-left: 10px;
+        }
+        .nav a:hover {
+            background: #0056b3;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin-bottom: 18px;
+        }
+        th, td {
+            padding: 4px 8px;
+            text-align: left;
+            border: 1px solid #ddd;
+        }
+        th {
+            background: #eaeaea;
+        }
     </style>
 </head>
 <body>
+    <div class="nav">
+        <a href="{{ url_for('extract_keypoints_page') }}">Extract Keypoints from Image</a>
+    </div>
     <div class="main-content">
         <h1>YOLOv8 Pose Estimation</h1>
         <img src="{{ url_for('video_feed') }}" width="720" />
@@ -34,13 +73,13 @@
         {% endif %}
     </div>
     <div class="sidebar">
-        <div class="classification-block">
-            <h2>Classification (live):</h2>
-            <pre id="classification"></pre>
-        </div>
         <div class="keypoints-block">
             <h2>Keypoints (live):</h2>
-            <pre id="keypoints"></pre>
+            <div id="keypoints"></div>
+            <div class="classification-block">
+                <h2>Classification (live):</h2>
+                <pre id="classification"></pre>
+            </div>
         </div>
     </div>
     <script>
@@ -48,7 +87,33 @@
         fetch('/keypoints_feed')
             .then(response => response.json())
             .then(data => {
-                document.getElementById('keypoints').textContent = JSON.stringify(data, null, 2);
+                function renderKeypointsTable(data) {
+                    if (!data || !data.keypoints || data.keypoints.length === 0) {
+                        return '<em>No keypoints detected.</em>';
+                    }
+                    let html = '';
+                    if (Array.isArray(data.keypoints[0])) {
+                        data.keypoints.forEach((person, idx) => {
+                            html += `<h3>Person ${idx + 1}</h3>`;
+                            html += keypointsTable(person, data.keypoint_names);
+                        });
+                    } else {
+                        html = keypointsTable(data.keypoints, data.keypoint_names);
+                    }
+                    return html;
+                }
+                function keypointsTable(keypoints, names) {
+                    let table = '<table style="border-collapse:collapse;width:100%;margin-bottom:18px;">';
+                    table += '<tr style="background:#eaeaea;"><th style="padding:4px 8px;">#</th><th style="padding:4px 8px;">Keypoint</th><th style="padding:4px 8px;">x</th><th style="padding:4px 8px;">y</th><th style="padding:4px 8px;">Confidence</th></tr>';
+                    for (let i = 0; i < keypoints.length; i++) {
+                        let [x, y, conf] = keypoints[i];
+                        let name = names && names[i] ? names[i] : i;
+                        table += `<tr><td style="padding:4px 8px;">${i}</td><td style="padding:4px 8px;">${name}</td><td style="padding:4px 8px;">${x !== undefined ? x.toFixed(1) : ''}</td><td style="padding:4px 8px;">${y !== undefined ? y.toFixed(1) : ''}</td><td style="padding:4px 8px;">${conf !== undefined ? conf.toFixed(3) : ''}</td></tr>`;
+                    }
+                    table += '</table>';
+                    return table;
+                }
+                document.getElementById('keypoints').innerHTML = renderKeypointsTable(data);
             });
     }
     setInterval(fetchKeypoints, 500); // Update every 0.5s

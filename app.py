@@ -1,5 +1,6 @@
-from flask import Flask, render_template, Response, jsonify
+from flask import Flask, render_template, Response, jsonify, request
 import cv2
+import numpy as np
 from ultralytics import YOLO
 from yolov8_utils import run_on_image, get_keypoints, classify_pose
 
@@ -11,11 +12,28 @@ latest_classification = {}
 
 def gen_frames():
     global latest_keypoints, latest_classification
+    print("[DEBUG] gen_frames called")
     cap = cv2.VideoCapture(1)
+    import time
+    # Check if camera opened successfully
+    if not cap.isOpened():
+        print("[FATAL] Camera could not be opened.")
+        # Yield a blank image with error text
+        blank = np.zeros((480, 640, 3), dtype=np.uint8)
+        cv2.putText(blank, 'Camera not available', (50, 240), cv2.FONT_HERSHEY_SIMPLEX, 1, (0,0,255), 2)
+        _, buffer = cv2.imencode('.jpg', blank)
+        frame = buffer.tobytes()
+        while True:
+            yield (b'--frame\r\n'
+                   b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+            time.sleep(0.5)
+        return
     while True:
         success, frame = cap.read()
         if not success:
-            break
+            print("[ERROR] Failed to read frame from camera. Retrying...")
+            time.sleep(0.1)
+            continue  # Try again instead of breaking
         # Process frame with YOLOv8
         result_img = run_on_image(model, frame)
         keypoints_list = get_keypoints(model, frame)
@@ -37,18 +55,65 @@ def index():
 
 @app.route('/video_feed')
 def video_feed():
-    return Response(gen_frames(),
-                    mimetype='multipart/x-mixed-replace; boundary=frame')
+    return Response(
+        gen_frames(),
+        mimetype='multipart/x-mixed-replace; boundary=frame',
+        headers={
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0',
+        }
+    )
 
 @app.route('/keypoints_feed')
 def keypoints_feed():
     global latest_keypoints
-    return jsonify(latest_keypoints)
+    keypoint_names = [
+        'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
+        'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
+        'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
+        'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
+    ]
+    return jsonify({'keypoints': latest_keypoints, 'keypoint_names': keypoint_names})
 
 @app.route('/classification_feed')
 def classification_feed():
     global latest_classification
     return jsonify(latest_classification)
 
+@app.route('/extract_keypoints_page')
+def extract_keypoints_page():
+    return render_template('extract_keypoints.html')
+
+@app.route('/extract_keypoints', methods=['POST'])
+def extract_keypoints():
+    if 'image' not in request.files:
+        return jsonify({'error': 'No image uploaded'}), 400
+    file = request.files['image']
+    file_bytes = file.read()
+    npimg = np.frombuffer(file_bytes, np.uint8)
+    img = cv2.imdecode(npimg, cv2.IMREAD_COLOR)
+    keypoints_list = get_keypoints(model, img)
+    # COCO order for YOLOv8-pose: [nose, left_eye, right_eye, left_ear, right_ear, left_shoulder, right_shoulder, left_elbow, right_elbow, left_wrist, right_wrist, left_hip, right_hip, left_knee, right_knee, left_ankle, right_ankle]
+    keypoint_names = [
+        'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
+        'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
+        'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
+        'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
+    ]
+    return jsonify({'keypoints': keypoints_list, 'keypoint_names': keypoint_names})
+
+@app.route('/extract_keypoints_image', methods=['POST'])
+def extract_keypoints_image():
+    if 'image' not in request.files:
+        return '', 400
+    file = request.files['image']
+    file_bytes = file.read()
+    npimg = np.frombuffer(file_bytes, np.uint8)
+    img = cv2.imdecode(npimg, cv2.IMREAD_COLOR)
+    result_img = run_on_image(model, img)
+    _, img_encoded = cv2.imencode('.jpg', result_img)
+    return app.response_class(img_encoded.tobytes(), mimetype='image/jpeg')
+
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=True, use_reloader=False, threaded=True)

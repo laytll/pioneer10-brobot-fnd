@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Keypoint Extraction</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .upload-section {
+            border: 2px dashed #ccc;
+            padding: 40px;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .nav {
+            position: absolute;
+            top: 20px;
+            right: 40px;
+        }
+        .nav a {
+            background: #007bff;
+            color: #fff;
+            padding: 10px 18px;
+            border-radius: 5px;
+            text-decoration: none;
+            font-weight: bold;
+            margin-left: 10px;
+        }
+        .nav a:hover {
+            background: #0056b3;
+        }
+        #upload-image {
+            font-size: 1.2em;
+            padding: 12px 8px;
+            width: 70%;
+            margin-bottom: 18px;
+        }
+        #upload-form button {
+            font-size: 1.2em;
+            padding: 12px 32px;
+            margin-top: 10px;
+        }
+        #results {
+            width: 100%;
+            max-width: 100%;
+            overflow-x: auto;
+            background: #f7f7f7;
+            border-radius: 6px;
+            padding: 12px;
+            margin-top: 20px;
+            text-align: left;
+        }
+        #results pre {
+            white-space: pre;
+            font-size: 15px;
+            margin: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="nav">
+        <a href="{{ url_for('index') }}">Back to Live Pose</a>
+    </div>
+    <div class="container">
+        <h1>Keypoint Extraction</h1>
+        <div class="upload-section">
+            <h2>Upload Image</h2>
+            <form id="upload-form">
+                <input type="file" id="upload-image" name="image" accept="image/*" required>
+                <br><br>
+                <button type="submit">Extract Keypoints</button>
+            </form>
+        </div>
+        <div id="image-preview" style="margin-top:20px;text-align:center;"></div>
+        <div id="results">
+            <!-- Results will be displayed here -->
+        </div>
+    </div>
+    <script>
+    document.getElementById('upload-form').onsubmit = function(e) {
+        e.preventDefault();
+        var formData = new FormData();
+        var fileInput = document.getElementById('upload-image');
+        if (fileInput.files.length === 0) return;
+        formData.append('image', fileInput.files[0]);
+        // Show the labelled image first
+        fetch('/extract_keypoints_image', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.blob())
+        .then(blob => {
+            var url = URL.createObjectURL(blob);
+            document.getElementById('image-preview').innerHTML = '<img src="' + url + '" style="max-width:100%;border:1px solid #ccc;" />';
+        });
+        // Then show the keypoints
+        fetch('/extract_keypoints', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            function renderKeypointsTable(data) {
+                if (!data || !data.keypoints || data.keypoints.length === 0) {
+                    return '<em>No keypoints detected.</em>';
+                }
+                let html = '';
+                // If multiple persons detected, show each in a separate table
+                if (Array.isArray(data.keypoints[0])) {
+                    data.keypoints.forEach((person, idx) => {
+                        html += `<h3>Person ${idx + 1}</h3>`;
+                        html += keypointsTable(person, data.keypoint_names);
+                    });
+                } else {
+                    html = keypointsTable(data.keypoints, data.keypoint_names);
+                }
+                return html;
+            }
+            function keypointsTable(keypoints, names) {
+                let table = '<table style="border-collapse:collapse;width:100%;margin-bottom:18px;">';
+                table += '<tr style="background:#eaeaea;"><th style="padding:4px 8px;">#</th><th style="padding:4px 8px;">Keypoint</th><th style="padding:4px 8px;">x</th><th style="padding:4px 8px;">y</th><th style="padding:4px 8px;">Confidence</th></tr>';
+                for (let i = 0; i < keypoints.length; i++) {
+                    let [x, y, conf] = keypoints[i];
+                    let name = names && names[i] ? names[i] : i;
+                    table += `<tr><td style="padding:4px 8px;">${i}</td><td style="padding:4px 8px;">${name}</td><td style="padding:4px 8px;">${x.toFixed(1)}</td><td style="padding:4px 8px;">${y.toFixed(1)}</td><td style="padding:4px 8px;">${conf.toFixed(3)}</td></tr>`;
+                }
+                table += '</table>';
+                return table;
+            }
+            document.getElementById('results').innerHTML = renderKeypointsTable(data);
+        });
+    };
+    </script>
+</body>
+</html>

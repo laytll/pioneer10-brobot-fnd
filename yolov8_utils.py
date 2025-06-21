@@ -3,6 +3,9 @@ import numpy as np
 import os
 from ultralytics import YOLO
 import time
+from flask import Flask, request
+
+app = Flask(__name__)
 
 # Best to use a virtual environment to avoid conflicts with other packages. Set that up by:
 # python -m venv yolov8-env
@@ -12,13 +15,14 @@ import time
 
 
 def run_on_image(model, img, conf=0.25):
-    """Run YOLOv8 pose detection on a numpy image (frame) and draw axes"""
+    """Run YOLOv8 pose detection on a numpy image (frame) and draw axes and center line between the eyes"""
     results = model.predict(source=img, conf=float(conf), save=False, verbose=False)
     for result in results:
         if result.keypoints is not None:
-            annotated_frame = result.plot()     # Optionally, draw keypoint indices
+            annotated_frame = result.plot()
             keypoints = result.keypoints.data
             for i, kps in enumerate(keypoints):
+                # Draw keypoint indices
                 for j in range(len(kps)):
                     x, y, c = kps[j]
                     if c > 0:
@@ -31,22 +35,29 @@ def run_on_image(model, img, conf=0.25):
                             (0, 0, 255),
                             2
                         )
+                # Draw vertical line between the eyes (keypoints 1 and 2)
+                kp1 = kps[1]  # left eye
+                kp2 = kps[2]  # right eye
+                if kp1[2] > 0.2 and kp2[2] > 0.2:
+                    x_center = int((kp1[0] + kp2[0]) / 2)
+                    h = annotated_frame.shape[0]
+                    cv2.line(annotated_frame, (x_center, 0), (x_center, h), (255, 0, 255), 2)
             return annotated_frame
     return img  # Return original if no detection
 
 
 def get_keypoints(model, img, conf=0.25):
-    """Extract keypoints from a numpy image (frame)"""
+    """Extract keypoints from a numpy image (frame) in [[x, y, conf], ...] format for each person"""
     results = model.predict(source=img, conf=float(conf), save=False, verbose=False)
     keypoints_list = []
     for result in results:
         if result.keypoints is not None:
-            keypoints = result.keypoints.data
+            keypoints = result.keypoints.data.cpu().numpy() if hasattr(result.keypoints.data, 'cpu') else result.keypoints.data
             for i, kps in enumerate(keypoints):
                 person_kps = []
                 for j in range(len(kps)):
                     x, y, c = kps[j]
-                    person_kps.append({'index': int(j), 'x': float(x), 'y': float(y), 'conf': float(c)})
+                    person_kps.append([float(x), float(y), float(c)])
                 keypoints_list.append(person_kps)
     return keypoints_list
 
@@ -96,3 +107,16 @@ def classify_pose(keypoints, tolerance=10):
     # Return the classification result 
 
     return result
+
+
+@app.route('/extract_keypoints_image', methods=['POST'])
+def extract_keypoints_image():
+    if 'image' not in request.files:
+        return '', 400
+    file = request.files['image']
+    file_bytes = file.read()
+    npimg = np.frombuffer(file_bytes, np.uint8)
+    img = cv2.imdecode(npimg, cv2.IMREAD_COLOR)
+    result_img = run_on_image(model, img)
+    _, img_encoded = cv2.imencode('.jpg', result_img)
+    return app.response_class(img_encoded.tobytes(), mimetype='image/jpeg')
