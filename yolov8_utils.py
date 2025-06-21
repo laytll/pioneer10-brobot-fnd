@@ -6,6 +6,7 @@ import time
 from flask import Flask, request
 
 app = Flask(__name__)
+model = YOLO('yolov8n-pose.pt')  # Initialize the YOLO model
 
 # Best to use a virtual environment to avoid conflicts with other packages. Set that up by:
 # python -m venv yolov8-env
