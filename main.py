@@ -70,6 +70,7 @@ def run_on_webcam(model, conf=0.25):
         return
     
     print("Press 'q' to quit")
+    print("Displaying ALL keypoints with index numbers")
     
     while True:
         # Read frame from webcam
@@ -91,15 +92,28 @@ def run_on_webcam(model, conf=0.25):
             if result.keypoints is not None:
                 # Draw keypoints and skeletons
                 annotated_frame = result.plot()
-                # Print keypoints for each person detected
                 keypoints = result.keypoints.data
+                
+                # Print keypoints for each person detected
                 for i, kps in enumerate(keypoints):
                     print(f"\nPerson {i+1} keypoints:")
-                    # Only loop through keypoints 5-10 (upper bound exclusive)
-                    for j in range(5, 11):
+                    
+                    # Loop through ALL keypoints
+                    for j in range(len(kps)):
                         x, y, conf = kps[j]
-                        if conf > 0:  # Only print if confidence is above 0
+                        if conf > 0:  # Only print and label if confidence is above 0
                             print(f"Keypoint {j}: x={x:.1f}, y={y:.1f}, confidence={conf:.2f}")
+                            
+                            # Draw keypoint index on the image
+                            cv2.putText(
+                                annotated_frame,
+                                f"{j}",  # Just the keypoint index number
+                                (int(x) + 5, int(y) - 5),  # Position slightly offset from point
+                                cv2.FONT_HERSHEY_SIMPLEX,
+                                0.5,  # Font scale
+                                (0, 0, 255),  # Red color
+                                1  # Line thickness
+                            )
         
         # Display FPS
         fps = 1.0 / inference_time
@@ -111,7 +125,7 @@ def run_on_webcam(model, conf=0.25):
         )
         
         # Display the result
-        cv2.imshow("YOLOv8 Pose Estimation", annotated_frame)
+        cv2.imshow("YOLOv8 Pose Estimation (All Keypoints)", annotated_frame)
         
         # Break the loop if 'q' is pressed
         if cv2.waitKey(1) & 0xFF == ord('q'):
@@ -120,7 +134,7 @@ def run_on_webcam(model, conf=0.25):
     # Release resources
     cap.release()
     cv2.destroyAllWindows()
-
+       
 def main():
     print("Loading YOLOv8 pose model...")
     # Load a pretrained YOLOv8 pose model
