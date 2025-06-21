@@ -37,26 +37,39 @@ def gen_frames():
                 time.sleep(0.1)
                 continue  # Try again instead of breaking
             # Process frame with YOLOv8
-            result_img = run_on_image(model, frame)
-            keypoints_list = get_keypoints(model, frame)
-            latest_keypoints = keypoints_list
-            # Only classify the first detected person (robust for both single and multi-person)
-            if (
-                keypoints_list and
-                isinstance(keypoints_list[0], (list, tuple)) and
-                keypoints_list[0] and
-                isinstance(keypoints_list[0][0], numbers.Number)
-            ):
-                latest_classification = classify_pose(keypoints_list[0])
-            elif (
-                keypoints_list and
-                isinstance(keypoints_list[0], (list, tuple)) and
-                keypoints_list[0] and
-                isinstance(keypoints_list[0][0], (list, tuple)) and
-                isinstance(keypoints_list[0][0][0], numbers.Number)
-            ):
-                latest_classification = classify_pose(keypoints_list[0][0])
-            else:
+            try:
+                # Try to get keypoints first
+                keypoints_list = get_keypoints(model, frame)
+                latest_keypoints = keypoints_list
+                
+                # Only process the image if we successfully got keypoints (prevents duplicated model calls)
+                result_img = run_on_image(model, frame)
+                
+                # Only classify if we have valid keypoints
+                if keypoints_list:
+                    try:
+                        # Check which format we received (direct or nested)
+                        if (isinstance(keypoints_list[0], (list, tuple)) and
+                            keypoints_list[0] and
+                            isinstance(keypoints_list[0][0], numbers.Number)):
+                            latest_classification = classify_pose(keypoints_list[0])
+                        elif (isinstance(keypoints_list[0], (list, tuple)) and
+                              keypoints_list[0] and
+                              isinstance(keypoints_list[0][0], (list, tuple)) and
+                              keypoints_list[0][0] and
+                              isinstance(keypoints_list[0][0][0], numbers.Number)):
+                            latest_classification = classify_pose(keypoints_list[0][0])
+                        else:
+                            print(f"[WARNING] Unexpected keypoints format: {type(keypoints_list[0])}")
+                            latest_classification = {}
+                    except Exception as e:
+                        print(f"[ERROR] Error in classification: {str(e)}")
+                        latest_classification = {}
+                else:
+                    latest_classification = {}
+            except Exception as e:
+                print(f"[ERROR] Error processing frame: {str(e)}")
+                result_img = frame  # Use original frame on error
                 latest_classification = {}
             ret, buffer = cv2.imencode('.jpg', result_img)
             frame = buffer.tobytes()
@@ -95,7 +108,30 @@ def keypoints_feed():
         'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
         'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
     ]
-    return jsonify({'keypoints': latest_keypoints, 'keypoint_names': keypoint_names})
+    # Validate keypoints data before sending it
+    try:
+        # Make a safe copy for serialization
+        safe_keypoints = []
+        
+        if isinstance(latest_keypoints, list):
+            for person in latest_keypoints:
+                if isinstance(person, list):
+                    person_points = []
+                    for point in person:
+                        if isinstance(point, list) and len(point) >= 3:
+                            # Ensure all values are proper numbers
+                            x = float(point[0]) if isinstance(point[0], (int, float)) else 0.0
+                            y = float(point[1]) if isinstance(point[1], (int, float)) else 0.0
+                            c = float(point[2]) if isinstance(point[2], (int, float)) else 0.0
+                            person_points.append([x, y, c])
+                        else:
+                            person_points.append([0.0, 0.0, 0.0])
+                    safe_keypoints.append(person_points)
+                    
+        return jsonify({'keypoints': safe_keypoints, 'keypoint_names': keypoint_names})
+    except Exception as e:
+        print(f"[ERROR] Error in keypoints_feed: {str(e)}")
+        return jsonify({'keypoints': [], 'keypoint_names': keypoint_names})
 
 @app.route('/classification_feed')
 def classification_feed():
