@@ -1,8 +1,9 @@
 from flask import Flask, render_template, Response, jsonify, request
 import cv2
 import numpy as np
+import time
 from ultralytics import YOLO
-from yolov8_utils import run_on_image, get_keypoints, classify_pose
+from yolov8_utils import run_on_image, get_keypoints, classify_pose, get_person_direction
 import numbers
 
 app = Flask(__name__)
@@ -10,9 +11,10 @@ model = YOLO('yolov8n-pose.pt')
 
 latest_keypoints = []
 latest_classification = {}
+latest_direction = {}
 
 def gen_frames():
-    global latest_keypoints, latest_classification
+    global latest_keypoints, latest_classification, latest_direction
     print("[DEBUG] gen_frames called")
     cap = cv2.VideoCapture(1)
     import time
@@ -53,24 +55,30 @@ def gen_frames():
                             keypoints_list[0] and
                             isinstance(keypoints_list[0][0], numbers.Number)):
                             latest_classification = classify_pose(keypoints_list[0])
+                            latest_direction = get_person_direction(keypoints_list[0])
                         elif (isinstance(keypoints_list[0], (list, tuple)) and
                               keypoints_list[0] and
                               isinstance(keypoints_list[0][0], (list, tuple)) and
                               keypoints_list[0][0] and
                               isinstance(keypoints_list[0][0][0], numbers.Number)):
                             latest_classification = classify_pose(keypoints_list[0][0])
+                            latest_direction = get_person_direction(keypoints_list[0][0])
                         else:
                             print(f"[WARNING] Unexpected keypoints format: {type(keypoints_list[0])}")
                             latest_classification = {}
+                            latest_direction = {}
                     except Exception as e:
                         print(f"[ERROR] Error in classification: {str(e)}")
                         latest_classification = {}
+                        latest_direction = {}
                 else:
                     latest_classification = {}
+                    latest_direction = {}
             except Exception as e:
                 print(f"[ERROR] Error processing frame: {str(e)}")
                 result_img = frame  # Use original frame on error
                 latest_classification = {}
+                latest_direction = {}
             ret, buffer = cv2.imencode('.jpg', result_img)
             frame = buffer.tobytes()
             try:
@@ -137,6 +145,11 @@ def keypoints_feed():
 def classification_feed():
     global latest_classification
     return jsonify(latest_classification)
+
+@app.route('/direction_feed')
+def direction_feed():
+    global latest_direction
+    return jsonify(latest_direction)
 
 @app.route('/extract_keypoints_page')
 def extract_keypoints_page():

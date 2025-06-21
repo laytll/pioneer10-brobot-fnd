@@ -13,7 +13,7 @@
         .main-content { flex: 1; }
         .sidebar {
             display: flex;
-            flex-direction: row;
+            flex-direction: column;
             width: 800px;
             margin-left: 40px;
             background: #f7f7f7;
@@ -21,12 +21,20 @@
             border-radius: 8px;
             box-shadow: 0 0 8px #ccc;
         }
+        .info-row {
+            display: flex;
+            flex-direction: row;
+            margin-bottom: 20px;
+        }
         .classification-block {
             width: 50%;
             margin-right: 20px;
         }
-        .keypoints-block {
+        .direction-block {
             width: 50%;
+        }
+        .keypoints-block {
+            width: 100%;
         }
         pre { font-size: 14px; }
         .nav {
@@ -74,13 +82,19 @@
         {% endif %}
     </div>
     <div class="sidebar">
-        <div class="keypoints-block">
-            <h2>Keypoints (live):</h2>
-            <div id="keypoints"></div>
+        <div class="info-row">
             <div class="classification-block">
                 <h2>Classification (live):</h2>
                 <pre id="classification"></pre>
             </div>
+            <div class="direction-block">
+                <h2>Direction (live):</h2>
+                <pre id="direction"></pre>
+            </div>
+        </div>
+        <div class="keypoints-block">
+            <h2>Keypoints (live):</h2>
+            <div id="keypoints"></div>
         </div>
     </div>
     <script>
@@ -135,6 +149,15 @@
             });
     }
     setInterval(fetchClassification, 500);
+
+    function fetchDirection() {
+        fetch('/direction_feed')
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('direction').textContent = JSON.stringify(data, null, 2);
+            });
+    }
+    setInterval(fetchDirection, 500);
     </script>
 </body>
 </html>

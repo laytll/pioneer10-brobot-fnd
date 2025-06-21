@@ -38,54 +38,134 @@ def run_on_image(model, img, conf=0.25):
                 
             # Process each detected person
             for i, kps in enumerate(keypoints):
-                # Safety check: Ensure kps is valid and has data
-                if kps is None or not isinstance(kps, (list, tuple, np.ndarray)) or len(kps) == 0:
-                    continue
-                    
-                # Draw keypoint indices
-                for j in range(len(kps)):
-                    try:
-                        # More safety checks
-                        if j >= len(kps):
-                            break
-                            
-                        x, y, c = kps[j]
-                        if c > 0:
-                            cv2.putText(
-                                annotated_frame,
-                                f"{j}",
-                                (int(x) + 5, int(y) - 5),
-                                cv2.FONT_HERSHEY_SIMPLEX,
-                                0.7,
-                                (0, 0, 255),
-                                2
-                            )
-                    except Exception as e:
-                        print(f"[ERROR] Error drawing keypoint {j}: {str(e)}")
-                        continue
-                
-                # Try to draw vertical line between the eyes (keypoints 1 and 2)
                 try:
-                    if len(kps) > 2:  # Ensure we have at least 3 keypoints (0, 1, 2)
-                        kp1 = kps[1]  # left eye
-                        kp2 = kps[2]  # right eye
+                    # Convert tensor to numpy if needed
+                    if hasattr(kps, 'cpu'):
+                        kps = kps.cpu().numpy()
+                    
+                    # Check if we have enough keypoints (at least 3 for eyes)
+                    if len(kps) < 3:
+                        continue
+                    
+                    # Draw keypoint indices for debugging
+                    for j in range(len(kps)):
+                        if len(kps[j]) >= 3:  # [x, y, confidence]
+                            x, y, c = kps[j][:3]
+                            if c > 0.3:  # Only show confident keypoints
+                                cv2.putText(annotated_frame, f"{j}", 
+                                          (int(x) + 5, int(y) - 5), 
+                                          cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 255), 1)
+                    
+                    # Draw vertical line between eyes and direction arrow
+                    if len(kps) > 2:
+                        kp_left_eye = kps[1]   # left eye
+                        kp_right_eye = kps[2]  # right eye
                         
-                        if (len(kp1) > 2 and len(kp2) > 2 and 
-                            kp1[2] > 0.2 and kp2[2] > 0.2):
+                        if (len(kp_left_eye) >= 3 and len(kp_right_eye) >= 3 and 
+                            kp_left_eye[2] > 0.3 and kp_right_eye[2] > 0.3):
                             
-                            x_center = int((kp1[0] + kp2[0]) / 2)
+                            x_center = int((kp_left_eye[0] + kp_right_eye[0]) / 2)
+                            y_center = int((kp_left_eye[1] + kp_right_eye[1]) / 2)
+                            
+                            # Draw vertical center line
                             h = annotated_frame.shape[0]
                             cv2.line(annotated_frame, (x_center, 0), (x_center, h), (255, 0, 255), 2)
+                            
+                            # Calculate direction
+                            direction_score = 0
+                            confidence_factors = []
+                            
+                            # Method 1: Eye confidence comparison
+                            eye_diff = kp_right_eye[2] - kp_left_eye[2]
+                            if abs(eye_diff) > 0.1:
+                                direction_score += eye_diff * 2
+                                confidence_factors.append(abs(eye_diff))
+                            
+                            # Method 2: Nose position if available
+                            if len(kps) > 0:
+                                kp_nose = kps[0]
+                                if len(kp_nose) >= 3 and kp_nose[2] > 0.3:
+                                    nose_offset = kp_nose[0] - x_center
+                                    eye_distance = abs(kp_right_eye[0] - kp_left_eye[0])
+                                    if eye_distance > 10:
+                                        normalized_offset = nose_offset / eye_distance
+                                        direction_score += normalized_offset * 1.5
+                                        confidence_factors.append(min(kp_nose[2], 0.8))
+                            
+                            # Method 3: Shoulder angle if available
+                            if len(kps) > 6:
+                                kp_left_shoulder = kps[5]
+                                kp_right_shoulder = kps[6]
+                                if (len(kp_left_shoulder) >= 3 and len(kp_right_shoulder) >= 3 and
+                                    kp_left_shoulder[2] > 0.3 and kp_right_shoulder[2] > 0.3):
+                                    
+                                    shoulder_angle = np.arctan2(
+                                        kp_right_shoulder[1] - kp_left_shoulder[1],
+                                        kp_right_shoulder[0] - kp_left_shoulder[0]
+                                    )
+                                    direction_score += np.sin(shoulder_angle) * 1.0
+                                    confidence_factors.append(0.7)
+                            
+                            # Calculate overall confidence
+                            confidence = min(sum(confidence_factors) / max(len(confidence_factors), 1), 1.0) if confidence_factors else 0
+                            
+                            print(f"[DEBUG] Direction score: {direction_score:.2f}, confidence: {confidence:.2f}")
+                            
+                            # Draw direction indicators
+                            arrow_length = 60
+                            
+                            if confidence > 0.2:  # Lower threshold for testing
+                                if abs(direction_score) > 0.15:  # Facing left or right
+                                    # Determine arrow direction
+                                    if direction_score > 0:  # Facing right
+                                        end_x = x_center + arrow_length
+                                        color = (0, 255, 0)  # Green
+                                        direction_text = "Right"
+                                    else:  # Facing left
+                                        end_x = x_center - arrow_length
+                                        color = (0, 255, 0)  # Green
+                                        direction_text = "Left"
+                                    
+                                    # Draw arrow
+                                    cv2.arrowedLine(annotated_frame, 
+                                                  (x_center, y_center), 
+                                                  (end_x, y_center), 
+                                                  color, 3, tipLength=0.3)
+                                    
+                                    # Add direction text
+                                    cv2.putText(annotated_frame, f"{direction_text} ({confidence:.2f})", 
+                                              (x_center - 40, y_center - 30), 
+                                              cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+                                    
+                                    print(f"[DEBUG] Drew {direction_text} arrow at ({x_center}, {y_center})")
+                                else:
+                                    # Forward facing - draw circle
+                                    cv2.circle(annotated_frame, (x_center, y_center), 25, (0, 255, 255), 3)
+                                    cv2.putText(annotated_frame, f"Forward ({confidence:.2f})", 
+                                              (x_center - 40, y_center - 35), 
+                                              cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+                                    
+                                    print(f"[DEBUG] Drew forward circle at ({x_center}, {y_center})")
+                            else:
+                                # Low confidence - just draw a small indicator
+                                cv2.circle(annotated_frame, (x_center, y_center), 10, (128, 128, 128), 2)
+                                cv2.putText(annotated_frame, "Uncertain", 
+                                          (x_center - 30, y_center - 20), 
+                                          cv2.FONT_HERSHEY_SIMPLEX, 0.5, (128, 128, 128), 1)
+                                
                 except Exception as e:
-                    print(f"[ERROR] Error drawing eye line: {str(e)}")
-            
-            return annotated_frame
+                    print(f"[ERROR] Error processing person {i}: {str(e)}")
+                    continue
+                    
         except Exception as e:
-            print(f"[ERROR] Error processing keypoints: {str(e)}")
+            print(f"[ERROR] Error extracting keypoints: {str(e)}")
             return annotated_frame
+            
+        return annotated_frame
+        
     except Exception as e:
         print(f"[ERROR] Error in run_on_image: {str(e)}")
-        return img  # Return original on error
+        return img  # Return original image on error
 
 
 def get_keypoints(model, img, conf=0.25):
@@ -188,6 +268,86 @@ def classify_pose(keypoints, tolerance=10):
     else:
         result['arms_straight'] = None
     result['timestamp'] = time.time()
+    return result
+
+
+def get_person_direction(keypoints):
+    """
+    Calculate the direction a person is facing based on their keypoints.
+    Args:
+        keypoints: list of [x, y, conf] for one person
+    Returns:
+        dict with direction information
+    """
+    result = {
+        'direction_score': 0.0,
+        'direction_text': 'Unknown',
+        'confidence': 0.0,
+        'facing_angle': 0.0
+    }
+    
+    if not isinstance(keypoints, list) or len(keypoints) < 3:
+        return result
+    
+    try:
+        kp_nose = keypoints[0] if len(keypoints) > 0 else None
+        kp_left_eye = keypoints[1] if len(keypoints) > 1 else None
+        kp_right_eye = keypoints[2] if len(keypoints) > 2 else None
+        kp_left_shoulder = keypoints[5] if len(keypoints) > 5 else None
+        kp_right_shoulder = keypoints[6] if len(keypoints) > 6 else None
+        
+        direction_score = 0
+        confidence_factors = []
+        
+        # Check if eyes are visible
+        if (kp_left_eye and kp_right_eye and 
+            len(kp_left_eye) >= 3 and len(kp_right_eye) >= 3 and 
+            kp_left_eye[2] > 0.3 and kp_right_eye[2] > 0.3):
+            
+            x_center = (kp_left_eye[0] + kp_right_eye[0]) / 2
+            
+            # Method 1: Eye confidence comparison
+            eye_diff = kp_right_eye[2] - kp_left_eye[2]
+            if abs(eye_diff) > 0.1:
+                direction_score += eye_diff * 2
+                confidence_factors.append(abs(eye_diff))
+            
+            # Method 2: Nose position
+            if kp_nose and len(kp_nose) >= 3 and kp_nose[2] > 0.3:
+                nose_offset = kp_nose[0] - x_center
+                eye_distance = abs(kp_right_eye[0] - kp_left_eye[0])
+                if eye_distance > 10:
+                    normalized_offset = nose_offset / eye_distance
+                    direction_score += normalized_offset * 1.5
+                    confidence_factors.append(min(kp_nose[2], 0.8))
+            
+            # Method 3: Shoulder angle
+            if (kp_left_shoulder and kp_right_shoulder and 
+                len(kp_left_shoulder) >= 3 and len(kp_right_shoulder) >= 3 and
+                kp_left_shoulder[2] > 0.3 and kp_right_shoulder[2] > 0.3):
+                
+                shoulder_angle = np.arctan2(
+                    kp_right_shoulder[1] - kp_left_shoulder[1],
+                    kp_right_shoulder[0] - kp_left_shoulder[0]
+                )
+                direction_score += np.sin(shoulder_angle) * 1.0
+                confidence_factors.append(0.7)
+                result['facing_angle'] = float(np.degrees(shoulder_angle))
+            
+            # Calculate overall confidence
+            result['confidence'] = min(sum(confidence_factors) / max(len(confidence_factors), 1), 1.0) if confidence_factors else 0
+            result['direction_score'] = float(direction_score)
+            
+            if abs(direction_score) < 0.15:
+                result['direction_text'] = 'Forward'
+            elif direction_score > 0:
+                result['direction_text'] = 'Right'
+            else:
+                result['direction_text'] = 'Left'
+    
+    except Exception as e:
+        print(f"[ERROR] Error calculating direction: {str(e)}")
+    
     return result
 
 
