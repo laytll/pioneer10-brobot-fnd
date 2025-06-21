@@ -128,38 +128,37 @@ def main():
     
     # Choose the mode (uncomment one):
 
-    # up /Users/liamlayton/pythonYoloTest/shoulderPressImage/shoulder press_200451.jpg
-    # down /Users/liamlayton/pythonYoloTest/shoulderPressImage/shoulder press_200441.jpg
-    
-    # 1. Run on a sample image
+    # 1. Run on a sample image, using dataset from https://www.kaggle.com/datasets/hasyimabdillah/workoutexercises-images?select=shoulder+press
     # If you want to run on your own image, replace 'path/to/your/image.jpg'
-    image_path = '/Users/liamlayton/pythonYoloTest/shoulderPressImage/shoulder press_200441.jpg'
-    if os.path.exists(image_path):
-        result_img = run_on_image(model, image_path)
-        if result_img is not None:
-            # Add instructions directly on the image
-            cv2.putText(
-                result_img,
-                "Press any key to exit",
-                (10, 30),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2
-            )
+    
+    # # image_path = '/Users/liamlayton/pythonYoloTest/shoulderPressImage/shoulder press_200441.jpg' #down
+    # image_path = '/Users/liamlayton/pythonYoloTest/shoulderPressImage/shoulder press_200451.jpg' #up
+    # if os.path.exists(image_path):
+    #     result_img = run_on_image(model, image_path)
+    #     if result_img is not None:
+    #         # Add instructions directly on the image
+    #         cv2.putText(
+    #             result_img,
+    #             "Press any key to exit",
+    #             (10, 30),
+    #             cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2
+    #         )
         
-            cv2.imshow("YOLOv8 Pose Result", result_img)
-            cv2.waitKey(0)  # Wait for a single keypress
-            cv2.destroyAllWindows()
-            print("Image window closed")
-        else:
-            print("No pose detection results")
-    else:
-        print(f"Image not found at {image_path}")
+    #         cv2.imshow("YOLOv8 Pose Result", result_img)
+    #         cv2.waitKey(0)  # Wait for a single keypress
+    #         cv2.destroyAllWindows()
+    #         print("Image window closed")
+    #     else:
+    #         print("No pose detection results")
+    # else:
+    #     print(f"Image not found at {image_path}")
 
 
 
     
     # 2. Run on webcam (default)
-    # print("Starting webcam pose detection...")
-    # run_on_webcam(model)
+    print("Starting webcam pose detection...")
+    run_on_webcam(model)
 
 if __name__ == "__main__":
     main()
