@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>YOLOv8 Pose Estimation</title>
+    <title>Brobot</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -74,7 +74,7 @@
         <a href="{{ url_for('extract_keypoints_page') }}">Extract Keypoints from Image</a>
     </div>
     <div class="main-content">
-        <h1>YOLOv8 Pose Estimation</h1>
+        <!-- <h1>YOLOv8 Pose Estimation</h1> -->
         <button id="restart-stream" style="margin-bottom:12px;font-size:1em;padding:8px 18px;">Restart Video Stream</button><br>
         <img id="video-feed" src="{{ url_for('video_feed') }}" width="720" />
         {% if error %}
