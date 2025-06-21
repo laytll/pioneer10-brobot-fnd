@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 from yolov8_utils import run_on_image, get_keypoints, classify_pose
+import numbers
 
 app = Flask(__name__)
 model = YOLO('yolov8n-pose.pt')
@@ -15,39 +16,59 @@ def gen_frames():
     print("[DEBUG] gen_frames called")
     cap = cv2.VideoCapture(1)
     import time
-    # Check if camera opened successfully
-    if not cap.isOpened():
-        print("[FATAL] Camera could not be opened.")
-        # Yield a blank image with error text
-        blank = np.zeros((480, 640, 3), dtype=np.uint8)
-        cv2.putText(blank, 'Camera not available', (50, 240), cv2.FONT_HERSHEY_SIMPLEX, 1, (0,0,255), 2)
-        _, buffer = cv2.imencode('.jpg', blank)
-        frame = buffer.tobytes()
+    try:
+        # Check if camera opened successfully
+        if not cap.isOpened():
+            print("[FATAL] Camera could not be opened.")
+            # Yield a blank image with error text
+            blank = np.zeros((480, 640, 3), dtype=np.uint8)
+            cv2.putText(blank, 'Camera not available', (50, 240), cv2.FONT_HERSHEY_SIMPLEX, 1, (0,0,255), 2)
+            _, buffer = cv2.imencode('.jpg', blank)
+            frame = buffer.tobytes()
+            while True:
+                yield (b'--frame\r\n'
+                       b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+                time.sleep(0.5)
+            return
         while True:
-            yield (b'--frame\r\n'
-                   b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
-            time.sleep(0.5)
-        return
-    while True:
-        success, frame = cap.read()
-        if not success:
-            print("[ERROR] Failed to read frame from camera. Retrying...")
-            time.sleep(0.1)
-            continue  # Try again instead of breaking
-        # Process frame with YOLOv8
-        result_img = run_on_image(model, frame)
-        keypoints_list = get_keypoints(model, frame)
-        latest_keypoints = keypoints_list
-        # Only classify the first detected person
-        if keypoints_list:
-            latest_classification = classify_pose(keypoints_list[0])
-        else:
-            latest_classification = {}
-        ret, buffer = cv2.imencode('.jpg', result_img)
-        frame = buffer.tobytes()
-        yield (b'--frame\r\n'
-               b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
-    cap.release()
+            success, frame = cap.read()
+            if not success:
+                print("[ERROR] Failed to read frame from camera. Retrying...")
+                time.sleep(0.1)
+                continue  # Try again instead of breaking
+            # Process frame with YOLOv8
+            result_img = run_on_image(model, frame)
+            keypoints_list = get_keypoints(model, frame)
+            latest_keypoints = keypoints_list
+            # Only classify the first detected person (robust for both single and multi-person)
+            if (
+                keypoints_list and
+                isinstance(keypoints_list[0], (list, tuple)) and
+                keypoints_list[0] and
+                isinstance(keypoints_list[0][0], numbers.Number)
+            ):
+                latest_classification = classify_pose(keypoints_list[0])
+            elif (
+                keypoints_list and
+                isinstance(keypoints_list[0], (list, tuple)) and
+                keypoints_list[0] and
+                isinstance(keypoints_list[0][0], (list, tuple)) and
+                isinstance(keypoints_list[0][0][0], numbers.Number)
+            ):
+                latest_classification = classify_pose(keypoints_list[0][0])
+            else:
+                latest_classification = {}
+            ret, buffer = cv2.imencode('.jpg', result_img)
+            frame = buffer.tobytes()
+            try:
+                yield (b'--frame\r\n'
+                       b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+            except GeneratorExit:
+                print("[DEBUG] Client disconnected, releasing camera.")
+                break
+    finally:
+        cap.release()
+        print("[DEBUG] Camera released.")
 
 @app.route('/')
 def index():

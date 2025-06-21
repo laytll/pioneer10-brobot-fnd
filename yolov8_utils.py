@@ -66,47 +66,50 @@ def get_keypoints(model, img, conf=0.25):
 def classify_pose(keypoints, tolerance=10):
     """
     Classify the pose based on keypoints.
-    Example: If left shoulder (5) and right shoulder (6) y-coordinates are within tolerance, shoulders are level.
     Args:
-        keypoints: list of dicts for one person (from get_keypoints)
+        keypoints: list of [x, y, conf] for one person (from get_keypoints)
         tolerance: pixel tolerance for y-difference
     Returns:
         dict with classification results
     """
     result = {}
-    # Shoulders level check
-    kp5 = next((kp for kp in keypoints if kp['index'] == 5), None)
-    kp6 = next((kp for kp in keypoints if kp['index'] == 6), None)
-    if kp5 and kp6 and kp5['conf'] > 0.2 and kp6['conf'] > 0.2:
-        y_diff = abs(kp5['y'] - kp6['y'])
+    # Defensive: ensure keypoints is a list of lists
+    if not isinstance(keypoints, list) or not keypoints or not isinstance(keypoints[0], (list, tuple)):
+        result['shoulders_level'] = None
+        result['shoulders_y_diff'] = None
+        result['wrists_level'] = None
+        result['wrists_y_diff'] = None
+        result['arms_straight'] = None
+        result['timestamp'] = time.time()
+        return result
+    # Shoulders level check (left: 5, right: 6)
+    kp5 = keypoints[5] if len(keypoints) > 5 else None
+    kp6 = keypoints[6] if len(keypoints) > 6 else None
+    if kp5 and kp6 and kp5[2] > 0.2 and kp6[2] > 0.2:
+        y_diff = abs(kp5[1] - kp6[1])
         result['shoulders_level'] = y_diff <= tolerance
         result['shoulders_y_diff'] = y_diff
     else:
-        result['shoulders_level'] = None  # Not enough confidence
+        result['shoulders_level'] = None
         result['shoulders_y_diff'] = None
-
-    # Wrists level check (left wrist is 9, right wrist is 10)
-    kp9 = next((kp for kp in keypoints if kp['index'] == 9), None)
-    kp10 = next((kp for kp in keypoints if kp['index'] == 10), None)
-    if kp9 and kp10 and kp9['conf'] > 0.2 and kp10['conf'] > 0.2:
-        wrist_y_diff = abs(kp9['y'] - kp10['y'])
+    # Wrists level check (left: 9, right: 10)
+    kp9 = keypoints[9] if len(keypoints) > 9 else None
+    kp10 = keypoints[10] if len(keypoints) > 10 else None
+    if kp9 and kp10 and kp9[2] > 0.2 and kp10[2] > 0.2:
+        wrist_y_diff = abs(kp9[1] - kp10[1])
         result['wrists_level'] = wrist_y_diff <= tolerance
         result['wrists_y_diff'] = wrist_y_diff
     else:
-        result['wrists_level'] = None  # Not enough confidence
+        result['wrists_level'] = None
         result['wrists_y_diff'] = None
-
-    # Arms straign chec (wrist is above elbow   
-    kp7 = next((kp for kp in keypoints if kp['index'] == 7), None)  # Left elbow
-    kp8 = next((kp for kp in keypoints if kp['index'] == 8), None)  # Right elbow
-    if kp7 and kp8 and kp7['conf'] > 0.2 and kp8['conf'] > 0.2:
-        result['arms_straight'] = (kp9['y'] < kp7['y']) and (kp10['y'] < kp8['y'])
+    # Arms straight check (wrist above elbow)
+    kp7 = keypoints[7] if len(keypoints) > 7 else None  # Left elbow
+    kp8 = keypoints[8] if len(keypoints) > 8 else None  # Right elbow
+    if kp7 and kp8 and kp7[2] > 0.2 and kp8[2] > 0.2 and kp9 and kp10:
+        result['arms_straight'] = (kp9[1] < kp7[1]) and (kp10[1] < kp8[1])
     else:
-        result['arms_straight'] = None  # Not enough confidence
-    # Add more checks as needed
-    result['timestamp'] = time.time()  # Add timestamp for reference
-    # Return the classification result 
-
+        result['arms_straight'] = None
+    result['timestamp'] = time.time()
     return result
 
 

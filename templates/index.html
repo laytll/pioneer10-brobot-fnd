@@ -67,7 +67,8 @@
     </div>
     <div class="main-content">
         <h1>YOLOv8 Pose Estimation</h1>
-        <img src="{{ url_for('video_feed') }}" width="720" />
+        <button id="restart-stream" style="margin-bottom:12px;font-size:1em;padding:8px 18px;">Restart Video Stream</button><br>
+        <img id="video-feed" src="{{ url_for('video_feed') }}" width="720" />
         {% if error %}
             <p style="color:red;">{{ error }}</p>
         {% endif %}
@@ -83,6 +84,14 @@
         </div>
     </div>
     <script>
+    function restartVideoStream() {
+        var img = document.getElementById('video-feed');
+        img.src = "{{ url_for('video_feed') }}" + "?ts=" + Date.now();
+    }
+    document.getElementById('restart-stream').onclick = restartVideoStream;
+    // Optionally, restart on page load
+    // window.onload = restartVideoStream;
+
     function fetchKeypoints() {
         fetch('/keypoints_feed')
             .then(response => response.json())
