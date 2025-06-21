@@ -1,19 +1,23 @@
-from flask import Flask, render_template, Response
+from flask import Flask, render_template, Response, jsonify
 import cv2
 from ultralytics import YOLO
-from yolov8_utils import run_on_image
+from yolov8_utils import run_on_image, get_keypoints  # We'll add get_keypoints
 
 app = Flask(__name__)
 model = YOLO('yolov8n-pose.pt')
 
+latest_keypoints = []
+
 def gen_frames():
-    cap = cv2.VideoCapture(0)
+    global latest_keypoints
+    cap = cv2.VideoCapture(1)
     while True:
         success, frame = cap.read()
         if not success:
             break
         # Process frame with YOLOv8
         result_img = run_on_image(model, frame)
+        latest_keypoints = get_keypoints(model, frame)  # Extract keypoints for this frame
         ret, buffer = cv2.imencode('.jpg', result_img)
         frame = buffer.tobytes()
         yield (b'--frame\r\n'
@@ -28,6 +32,11 @@ def index():
 def video_feed():
     return Response(gen_frames(),
                     mimetype='multipart/x-mixed-replace; boundary=frame')
+
+@app.route('/keypoints_feed')
+def keypoints_feed():
+    global latest_keypoints
+    return jsonify(latest_keypoints)
 
 if __name__ == '__main__':
     app.run(debug=True)

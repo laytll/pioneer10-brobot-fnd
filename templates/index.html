@@ -2,16 +2,45 @@
 <html>
 <head>
     <title>YOLOv8 Pose Estimation</title>
+    <style>
+        body { display: flex; flex-direction: row; align-items: flex-start; }
+        .main-content { flex: 1; }
+        .sidebar {
+            width: 400px;
+            margin-left: 40px;
+            background: #f7f7f7;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 8px #ccc;
+        }
+        pre { font-size: 14px; }
+    </style>
 </head>
 <body>
-    <h1>YOLOv8 Pose Estimation</h1>
-    <img src="{{ url_for('video_feed') }}" width="720" />
-    <form method="post" action="/image" enctype="multipart/form-data">
-    </form>
-    <form method="post" action="/video" enctype="multipart/form-data">
-    </form>
-    {% if error %}
-        <p style="color:red;">{{ error }}</p>
-    {% endif %}
+    <div class="main-content">
+        <h1>YOLOv8 Pose Estimation</h1>
+        <img src="{{ url_for('video_feed') }}" width="720" />
+        <form method="post" action="/image" enctype="multipart/form-data">
+        </form>
+        <form method="post" action="/video" enctype="multipart/form-data">
+        </form>
+        {% if error %}
+            <p style="color:red;">{{ error }}</p>
+        {% endif %}
+    </div>
+    <div class="sidebar">
+        <h2>Keypoints (live):</h2>
+        <pre id="keypoints"></pre>
+    </div>
+    <script>
+    function fetchKeypoints() {
+        fetch('/keypoints_feed')
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('keypoints').textContent = JSON.stringify(data, null, 2);
+            });
+    }
+    setInterval(fetchKeypoints, 500); // Update every 0.5s
+    </script>
 </body>
 </html>
