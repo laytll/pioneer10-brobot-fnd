@@ -13,6 +13,13 @@ latest_keypoints = []
 latest_classification = {}
 latest_direction = {}
 
+def is_valid_keypoints(person):
+    return (
+        isinstance(person, (list, tuple, np.ndarray)) and
+        len(person) > 5 and
+        all(isinstance(x, (list, tuple, np.ndarray)) and len(x) >= 3 for x in person)
+    )
+
 def gen_frames():
     global latest_keypoints, latest_classification, latest_direction
     print("[DEBUG] gen_frames called")
@@ -32,6 +39,7 @@ def gen_frames():
                        b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
                 time.sleep(0.5)
             return
+        frame_count = 0
         while True:
             success, frame = cap.read()
             if not success:
@@ -51,18 +59,24 @@ def gen_frames():
                 if keypoints_list:
                     try:
                         # Check which format we received (direct or nested)
-                        if (isinstance(keypoints_list[0], (list, tuple)) and
+                        if (isinstance(keypoints_list[0], (list, tuple, np.ndarray)) and
                             keypoints_list[0] and
                             isinstance(keypoints_list[0][0], numbers.Number)):
-                            latest_classification = classify_pose(keypoints_list[0])
-                            latest_direction = get_person_direction(keypoints_list[0])
-                        elif (isinstance(keypoints_list[0], (list, tuple)) and
+                            if is_valid_keypoints(keypoints_list[0]):
+                                latest_classification = classify_pose(keypoints_list[0])
+                                latest_direction = get_person_direction(keypoints_list[0])
+                            else:
+                                print(f"[WARNING] Skipping analysis: invalid keypoints format in format 1")
+                        elif (isinstance(keypoints_list[0], (list, tuple, np.ndarray)) and
                               keypoints_list[0] and
-                              isinstance(keypoints_list[0][0], (list, tuple)) and
+                              isinstance(keypoints_list[0][0], (list, tuple, np.ndarray)) and
                               keypoints_list[0][0] and
                               isinstance(keypoints_list[0][0][0], numbers.Number)):
-                            latest_classification = classify_pose(keypoints_list[0][0])
-                            latest_direction = get_person_direction(keypoints_list[0][0])
+                            # Only process if the nested list is valid and not empty
+                            if is_valid_keypoints(keypoints_list[0][0]):
+                                latest_classification = classify_pose(keypoints_list[0][0])
+                                latest_direction = get_person_direction(keypoints_list[0][0])
+                            # Do not warn for format 2, just skip silently
                         else:
                             print(f"[WARNING] Unexpected keypoints format: {type(keypoints_list[0])}")
                             latest_classification = {}
@@ -87,6 +101,7 @@ def gen_frames():
             except GeneratorExit:
                 print("[DEBUG] Client disconnected, releasing camera.")
                 break
+            frame_count += 1
     finally:
         cap.release()
         print("[DEBUG] Camera released.")

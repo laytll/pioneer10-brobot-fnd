@@ -154,7 +154,23 @@
         fetch('/direction_feed')
             .then(response => response.json())
             .then(data => {
-                document.getElementById('direction').textContent = JSON.stringify(data, null, 2);
+                let display = '';
+                if (data) {
+                    if ('direction' in data) {
+                        display += 'Direction: ' + data.direction + '\n';
+                    }
+                    if ('body_facing_camera' in data) {
+                        display += 'Body Facing Camera: ' + data.body_facing_camera + '\n';
+                    }
+                    // Show other fields if needed
+                    const extra = {...data};
+                    delete extra.direction;
+                    delete extra.body_facing_camera;
+                    if (Object.keys(extra).length > 0) {
+                        display += '\nOther:\n' + JSON.stringify(extra, null, 2);
+                    }
+                }
+                document.getElementById('direction').textContent = display;
             });
     }
     setInterval(fetchDirection, 500);

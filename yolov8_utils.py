@@ -47,15 +47,6 @@ def run_on_image(model, img, conf=0.25):
                     if len(kps) < 3:
                         continue
                     
-                    # Draw keypoint indices for debugging
-                    for j in range(len(kps)):
-                        if len(kps[j]) >= 3:  # [x, y, confidence]
-                            x, y, c = kps[j][:3]
-                            if c > 0.3:  # Only show confident keypoints
-                                cv2.putText(annotated_frame, f"{j}", 
-                                          (int(x) + 5, int(y) - 5), 
-                                          cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 255), 1)
-                    
                     # Draw vertical line between eyes and direction arrow
                     if len(kps) > 2:
                         kp_left_eye = kps[1]   # left eye
@@ -74,6 +65,11 @@ def run_on_image(model, img, conf=0.25):
                             # Calculate direction
                             direction_score = 0
                             confidence_factors = []
+                            
+                            # Get camera-facing analysis
+                            camera_analysis = is_looking_at_camera(kps)
+                            is_looking_at_camera_flag = camera_analysis['looking_at_camera']
+                            camera_confidence = camera_analysis['confidence']
                             
                             # Method 1: Eye confidence comparison
                             eye_diff = kp_right_eye[2] - kp_left_eye[2]
@@ -109,14 +105,17 @@ def run_on_image(model, img, conf=0.25):
                             # Calculate overall confidence
                             confidence = min(sum(confidence_factors) / max(len(confidence_factors), 1), 1.0) if confidence_factors else 0
                             
-                            print(f"[DEBUG] Direction score: {direction_score:.2f}, confidence: {confidence:.2f}")
-                            
                             # Draw direction indicators
                             arrow_length = 60
                             
-                            if confidence > 0.2:  # Lower threshold for testing
-                                if abs(direction_score) > 0.15:  # Facing left or right
-                                    # Determine arrow direction
+                            if confidence > 0.2 or camera_confidence > 0.4:  # Lower threshold for testing
+                                if is_looking_at_camera_flag and camera_confidence > 0.6:
+                                    cv2.circle(annotated_frame, (x_center, y_center), 30, (255, 255, 0), 4)  # Cyan circle
+                                    cv2.circle(annotated_frame, (x_center, y_center), 15, (255, 255, 0), -1)  # Filled center
+                                    cv2.putText(annotated_frame, f"Looking at Camera ({camera_confidence:.2f})", 
+                                              (x_center - 80, y_center - 45), 
+                                              cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 0), 2)
+                                elif abs(direction_score) > 0.15:  # Facing left or right
                                     if direction_score > 0:  # Facing right
                                         end_x = x_center + arrow_length
                                         color = (0, 255, 0)  # Green
@@ -125,29 +124,19 @@ def run_on_image(model, img, conf=0.25):
                                         end_x = x_center - arrow_length
                                         color = (0, 255, 0)  # Green
                                         direction_text = "Left"
-                                    
-                                    # Draw arrow
                                     cv2.arrowedLine(annotated_frame, 
                                                   (x_center, y_center), 
                                                   (end_x, y_center), 
                                                   color, 3, tipLength=0.3)
-                                    
-                                    # Add direction text
                                     cv2.putText(annotated_frame, f"{direction_text} ({confidence:.2f})", 
                                               (x_center - 40, y_center - 30), 
                                               cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
-                                    
-                                    print(f"[DEBUG] Drew {direction_text} arrow at ({x_center}, {y_center})")
                                 else:
-                                    # Forward facing - draw circle
                                     cv2.circle(annotated_frame, (x_center, y_center), 25, (0, 255, 255), 3)
                                     cv2.putText(annotated_frame, f"Forward ({confidence:.2f})", 
                                               (x_center - 40, y_center - 35), 
                                               cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
-                                    
-                                    print(f"[DEBUG] Drew forward circle at ({x_center}, {y_center})")
                             else:
-                                # Low confidence - just draw a small indicator
                                 cv2.circle(annotated_frame, (x_center, y_center), 10, (128, 128, 128), 2)
                                 cv2.putText(annotated_frame, "Uncertain", 
                                           (x_center - 30, y_center - 20), 
@@ -271,25 +260,155 @@ def classify_pose(keypoints, tolerance=10):
     return result
 
 
+def is_valid_keypoints(person):
+    import numpy as np
+    return (
+        isinstance(person, (list, tuple, np.ndarray)) and
+        len(person) > 5 and
+        all(isinstance(x, (list, tuple, np.ndarray)) and len(x) >= 3 for x in person)
+    )
+
+
+def is_looking_at_camera(keypoints):
+    """
+    Determine if a person is looking at the camera based on their keypoints.
+    Args:
+        keypoints: list of [x, y, conf] for one person
+    Returns:
+        dict with camera-facing information
+    """
+    result = {
+        'looking_at_camera': False,
+        'confidence': 0.0,
+        'face_frontal_score': 0.0,
+        'eye_visibility_score': 0.0,
+        'nose_alignment_score': 0.0,
+        'shoulder_alignment_score': 0.0
+    }
+    
+    if not is_valid_keypoints(keypoints):
+        return result
+    
+    try:
+        kp_nose = keypoints[0] if len(keypoints) > 0 else None
+        kp_left_eye = keypoints[1] if len(keypoints) > 1 else None
+        kp_right_eye = keypoints[2] if len(keypoints) > 2 else None
+        kp_left_ear = keypoints[3] if len(keypoints) > 3 else None
+        kp_right_ear = keypoints[4] if len(keypoints) > 4 else None
+        kp_left_shoulder = keypoints[5] if len(keypoints) > 5 else None
+        kp_right_shoulder = keypoints[6] if len(keypoints) > 6 else None
+        
+        confidence_factors = []
+        
+        # Check if both eyes are visible and confident
+        if (
+            kp_left_eye is not None and kp_right_eye is not None and
+            len(kp_left_eye) >= 3 and len(kp_right_eye) >= 3 and
+            float(kp_left_eye[2]) > 0.4 and float(kp_right_eye[2]) > 0.4
+        ):
+            # Eye visibility score - both eyes should be equally visible when facing camera
+            eye_conf_diff = abs(float(kp_left_eye[2]) - float(kp_right_eye[2]))
+            eye_visibility_score = max(0, 1.0 - (eye_conf_diff * 3))  # Penalize large differences
+            result['eye_visibility_score'] = eye_visibility_score
+            confidence_factors.append(eye_visibility_score * 0.4)
+            # Eye center for reference
+            eye_center_x = (float(kp_left_eye[0]) + float(kp_right_eye[0])) / 2
+            eye_distance = abs(float(kp_right_eye[0]) - float(kp_left_eye[0]))
+            # Nose alignment score - nose should be centered between eyes
+            if kp_nose is not None and len(kp_nose) >= 3 and float(kp_nose[2]) > 0.4:
+                nose_offset = abs(float(kp_nose[0]) - eye_center_x)
+                if eye_distance > 10:
+                    nose_alignment_score = max(0, 1.0 - (nose_offset / (eye_distance * 0.3)))
+                    result['nose_alignment_score'] = nose_alignment_score
+                    confidence_factors.append(nose_alignment_score * 0.3)
+            # Ear visibility - when facing camera, ears should be less visible or equally visible
+            ear_visibility_penalty = 0
+            if (
+                kp_left_ear is not None and kp_right_ear is not None and
+                len(kp_left_ear) >= 3 and len(kp_right_ear) >= 3
+            ):
+                ear_conf_diff = abs(float(kp_left_ear[2]) - float(kp_right_ear[2]))
+                if ear_conf_diff > 0.3:  # One ear much more visible than other = side profile
+                    ear_visibility_penalty = ear_conf_diff * 0.5
+            # Shoulder alignment score
+            if (
+                kp_left_shoulder is not None and kp_right_shoulder is not None and
+                len(kp_left_shoulder) >= 3 and len(kp_right_shoulder) >= 3 and
+                float(kp_left_shoulder[2]) > 0.3 and float(kp_right_shoulder[2]) > 0.3
+            ):
+                # Shoulders should be roughly level when facing camera
+                shoulder_y_diff = abs(float(kp_left_shoulder[1]) - float(kp_right_shoulder[1]))
+                shoulder_height_tolerance = 30  # pixels
+                shoulder_level_score = max(0, 1.0 - (shoulder_y_diff / shoulder_height_tolerance))
+                # Shoulder confidence should be similar
+                shoulder_conf_diff = abs(float(kp_left_shoulder[2]) - float(kp_right_shoulder[2]))
+                shoulder_conf_score = max(0, 1.0 - (shoulder_conf_diff * 2))
+                shoulder_alignment_score = (shoulder_level_score + shoulder_conf_score) / 2
+                result['shoulder_alignment_score'] = shoulder_alignment_score
+                confidence_factors.append(shoulder_alignment_score * 0.3)
+            # Calculate overall confidence and apply ear penalty
+            if confidence_factors:
+                base_confidence = sum(confidence_factors)
+                final_confidence = max(0, base_confidence - ear_visibility_penalty)
+                result['confidence'] = min(final_confidence, 1.0)
+                result['face_frontal_score'] = base_confidence
+                # Determine if looking at camera (threshold can be adjusted)
+                result['looking_at_camera'] = result['confidence'] > 0.6
+    except Exception as e:
+        print(f"[ERROR] Error in is_looking_at_camera: {str(e)}")
+    
+    return result
+
+
+def is_body_facing_camera(keypoints, y_tol=30, conf_tol=0.3, min_shoulder_dist=40):
+    """
+    Returns True if both shoulders are visible, level, and similar in confidence (body facing camera).
+    """
+    if not is_valid_keypoints(keypoints):
+        return False
+    kp_left_shoulder = keypoints[5] if len(keypoints) > 5 else None
+    kp_right_shoulder = keypoints[6] if len(keypoints) > 6 else None
+    if (
+        kp_left_shoulder is not None and kp_right_shoulder is not None and
+        len(kp_left_shoulder) >= 3 and len(kp_right_shoulder) >= 3 and
+        float(kp_left_shoulder[2]) > 0.4 and float(kp_right_shoulder[2]) > 0.4
+    ):
+        y_diff = abs(float(kp_left_shoulder[1]) - float(kp_right_shoulder[1]))
+        conf_diff = abs(float(kp_left_shoulder[2]) - float(kp_right_shoulder[2]))
+        x_dist = abs(float(kp_left_shoulder[0]) - float(kp_right_shoulder[0]))
+        if y_diff < y_tol and conf_diff < conf_tol and x_dist > min_shoulder_dist:
+            return True
+    return False
+
+
 def get_person_direction(keypoints):
     """
     Calculate the direction a person is facing based on their keypoints.
     Args:
         keypoints: list of [x, y, conf] for one person
     Returns:
-        dict with direction information
+        dict with direction information including camera-facing detection
     """
     result = {
         'direction_score': 0.0,
         'direction_text': 'Unknown',
         'confidence': 0.0,
-        'facing_angle': 0.0
+        'facing_angle': 0.0,
+        'looking_at_camera': False,
+        'camera_facing_confidence': 0.0,
+        'body_facing_camera': False
     }
     
-    if not isinstance(keypoints, list) or len(keypoints) < 3:
+    if not is_valid_keypoints(keypoints):
         return result
     
     try:
+        # Get camera-facing analysis
+        camera_analysis = is_looking_at_camera(keypoints)
+        result['looking_at_camera'] = camera_analysis['looking_at_camera']
+        result['camera_facing_confidence'] = camera_analysis['confidence']
+        result['body_facing_camera'] = is_body_facing_camera(keypoints)
+        
         kp_nose = keypoints[0] if len(keypoints) > 0 else None
         kp_left_eye = keypoints[1] if len(keypoints) > 1 else None
         kp_right_eye = keypoints[2] if len(keypoints) > 2 else None
@@ -338,7 +457,10 @@ def get_person_direction(keypoints):
             result['confidence'] = min(sum(confidence_factors) / max(len(confidence_factors), 1), 1.0) if confidence_factors else 0
             result['direction_score'] = float(direction_score)
             
-            if abs(direction_score) < 0.15:
+            # Update direction text based on camera-facing analysis
+            if result['looking_at_camera']:
+                result['direction_text'] = 'Camera'
+            elif abs(direction_score) < 0.15:
                 result['direction_text'] = 'Forward'
             elif direction_score > 0:
                 result['direction_text'] = 'Right'
