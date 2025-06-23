@@ -62,6 +62,52 @@
             font-size: 15px;
             margin: 0;
         }
+        .format-buttons {
+            margin: 15px 0;
+            text-align: center;
+        }
+        .format-btn {
+            background: #28a745;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            margin: 0 5px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .format-btn:hover {
+            background: #218838;
+        }
+        .format-btn.active {
+            background: #007bff;
+        }
+        .csv-container {
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 10px;
+            margin-top: 10px;
+            position: relative;
+        }
+        .copy-btn {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            background: #6c757d;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .copy-btn:hover {
+            background: #5a6268;
+        }
+        .copy-success {
+            background: #28a745 !important;
+        }
     </style>
 </head>
 <body>
@@ -84,6 +130,9 @@
         </div>
     </div>
     <script>
+    let currentKeypointsData = null;
+    let currentFormat = 'table';
+
     document.getElementById('upload-form').onsubmit = function(e) {
         e.preventDefault();
         var formData = new FormData();
@@ -107,36 +156,149 @@
         })
         .then(response => response.json())
         .then(data => {
-            function renderKeypointsTable(data) {
-                if (!data || !data.keypoints || data.keypoints.length === 0) {
-                    return '<em>No keypoints detected.</em>';
-                }
-                let html = '';
-                // If multiple persons detected, show each in a separate table
-                if (Array.isArray(data.keypoints[0])) {
-                    data.keypoints.forEach((person, idx) => {
-                        html += `<h3>Person ${idx + 1}</h3>`;
-                        html += keypointsTable(person, data.keypoint_names);
-                    });
-                } else {
-                    html = keypointsTable(data.keypoints, data.keypoint_names);
-                }
-                return html;
-            }
-            function keypointsTable(keypoints, names) {
-                let table = '<table style="border-collapse:collapse;width:100%;margin-bottom:18px;">';
-                table += '<tr style="background:#eaeaea;"><th style="padding:4px 8px;">#</th><th style="padding:4px 8px;">Keypoint</th><th style="padding:4px 8px;">x</th><th style="padding:4px 8px;">y</th><th style="padding:4px 8px;">Confidence</th></tr>';
-                for (let i = 0; i < keypoints.length; i++) {
-                    let [x, y, conf] = keypoints[i];
-                    let name = names && names[i] ? names[i] : i;
-                    table += `<tr><td style="padding:4px 8px;">${i}</td><td style="padding:4px 8px;">${name}</td><td style="padding:4px 8px;">${x.toFixed(1)}</td><td style="padding:4px 8px;">${y.toFixed(1)}</td><td style="padding:4px 8px;">${conf.toFixed(3)}</td></tr>`;
-                }
-                table += '</table>';
-                return table;
-            }
-            document.getElementById('results').innerHTML = renderKeypointsTable(data);
+            currentKeypointsData = data;
+            displayResults();
         });
     };
+
+    function displayResults() {
+        if (!currentKeypointsData) return;
+        
+        let html = '<div class="format-buttons">';
+        html += '<button class="format-btn' + (currentFormat === 'table' ? ' active' : '') + '" onclick="setFormat(\'table\')">Table View</button>';
+        html += '<button class="format-btn' + (currentFormat === 'csv' ? ' active' : '') + '" onclick="setFormat(\'csv\')">CSV Format</button>';
+        html += '</div>';
+        
+        if (currentFormat === 'table') {
+            html += renderKeypointsTable(currentKeypointsData);
+        } else {
+            html += renderKeypointsCSV(currentKeypointsData);
+        }
+        
+        document.getElementById('results').innerHTML = html;
+    }
+
+    function setFormat(format) {
+        currentFormat = format;
+        displayResults();
+    }
+
+    function filterKeypoints(keypoints, names) {
+        // Omit keypoints 11-16 (left_hip, right_hip, left_knee, right_knee, left_ankle, right_ankle)
+        const filteredKeypoints = [];
+        const filteredNames = [];
+        
+        for (let i = 0; i < keypoints.length; i++) {
+            if (i < 11 || i > 16) { // Keep 0-10 and 17+
+                filteredKeypoints.push(keypoints[i]);
+                if (names && names[i]) {
+                    filteredNames.push(names[i]);
+                } else {
+                    filteredNames.push(`kp_${i}`);
+                }
+            }
+        }
+        
+        return { keypoints: filteredKeypoints, names: filteredNames };
+    }
+
+    function renderKeypointsTable(data) {
+        if (!data || !data.keypoints || data.keypoints.length === 0) {
+            return '<em>No keypoints detected.</em>';
+        }
+        let html = '';
+        // If multiple persons detected, show each in a separate table
+        if (Array.isArray(data.keypoints[0])) {
+            data.keypoints.forEach((person, idx) => {
+                html += `<h3>Person ${idx + 1}</h3>`;
+                const filtered = filterKeypoints(person, data.keypoint_names);
+                html += keypointsTable(filtered.keypoints, filtered.names);
+            });
+        } else {
+            const filtered = filterKeypoints(data.keypoints, data.keypoint_names);
+            html = keypointsTable(filtered.keypoints, filtered.names);
+        }
+        return html;
+    }
+
+    function keypointsTable(keypoints, names) {
+        let table = '<table style="border-collapse:collapse;width:100%;margin-bottom:18px;">';
+        table += '<tr style="background:#eaeaea;"><th style="padding:4px 8px;">#</th><th style="padding:4px 8px;">Keypoint</th><th style="padding:4px 8px;">x</th><th style="padding:4px 8px;">y</th><th style="padding:4px 8px;">Confidence</th></tr>';
+        for (let i = 0; i < keypoints.length; i++) {
+            let [x, y, conf] = keypoints[i];
+            let name = names && names[i] ? names[i] : i;
+            table += `<tr><td style="padding:4px 8px;">${i}</td><td style="padding:4px 8px;">${name}</td><td style="padding:4px 8px;">${x.toFixed(1)}</td><td style="padding:4px 8px;">${y.toFixed(1)}</td><td style="padding:4px 8px;">${conf.toFixed(3)}</td></tr>`;
+        }
+        table += '</table>';
+        return table;
+    }
+
+    function renderKeypointsCSV(data) {
+        if (!data || !data.keypoints || data.keypoints.length === 0) {
+            return '<em>No keypoints detected.</em>';
+        }
+        
+        let csv = '';
+        
+        if (Array.isArray(data.keypoints[0])) {
+            // Multiple persons
+            data.keypoints.forEach((person, idx) => {
+                const filtered = filterKeypoints(person, data.keypoint_names);
+                if (idx > 0) csv += '\n\n';
+                csv += `Person ${idx + 1}\n`;
+                csv += generateCSVContent(filtered.keypoints, filtered.names);
+            });
+        } else {
+            // Single person
+            const filtered = filterKeypoints(data.keypoints, data.keypoint_names);
+            csv = generateCSVContent(filtered.keypoints, filtered.names);
+        }
+        
+        return `<div class="csv-container">
+            <button class="copy-btn" onclick="copyCSVToClipboard(this)">Copy CSV</button>
+            <pre>${csv}</pre>
+        </div>`;
+    }
+
+    function generateCSVContent(keypoints, names) {
+        let csv = 'keypoint,x,y,confidence\n';
+        for (let i = 0; i < keypoints.length; i++) {
+            let [x, y, conf] = keypoints[i];
+            let name = names && names[i] ? names[i] : `kp_${i}`;
+            csv += `${name},${x.toFixed(1)},${y.toFixed(1)},${conf.toFixed(3)}\n`;
+        }
+        return csv;
+    }
+
+    function copyCSVToClipboard(button) {
+        const csvText = button.nextElementSibling.textContent;
+        navigator.clipboard.writeText(csvText).then(() => {
+            const originalText = button.textContent;
+            button.textContent = 'Copied!';
+            button.classList.add('copy-success');
+            setTimeout(() => {
+                button.textContent = originalText;
+                button.classList.remove('copy-success');
+            }, 2000);
+        }).catch(err => {
+            console.error('Failed to copy: ', err);
+            // Fallback for older browsers
+            const textArea = document.createElement('textarea');
+            textArea.value = csvText;
+            document.body.appendChild(textArea);
+            textArea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textArea);
+            
+            const originalText = button.textContent;
+            button.textContent = 'Copied!';
+            button.classList.add('copy-success');
+            setTimeout(() => {
+                button.textContent = originalText;
+                button.classList.remove('copy-success');
+            }, 2000);
+        });
+    }
     </script>
 </body>
 </html>

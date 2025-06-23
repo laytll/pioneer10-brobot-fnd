@@ -21,79 +21,31 @@ def run_on_image(model, img, conf=0.25):
         results = model.predict(source=img, conf=float(conf), save=False, verbose=False)
         # First check if we have any results
         if not results or len(results) == 0:
-            print("[DEBUG] run_on_image: No detection results")
             return img  # Return original if no detection
         
         result = results[0]  # Get first result
         if result.keypoints is None:
-            print("[DEBUG] run_on_image: No keypoints detected")
             return result.plot()  # Return the plotted frame with just bounding boxes if no keypoints
             
+        # Plot the frame with keypoints
+        annotated_frame = result.plot()
+        
         # Try to extract keypoints safely
         try:
             keypoints = result.keypoints.data
             if keypoints is None or len(keypoints) == 0:
-                print("[DEBUG] run_on_image: Keypoints data is empty")
-                return result.plot()
+                return annotated_frame
                 
-            print(f"[DEBUG] run_on_image: Found {len(keypoints)} people initially")
-                
-            # Select only the person with the highest total keypoint confidence
-            best_person = None
-            best_conf = -1
-            best_idx = -1
+            # Process each detected person
             for i, kps in enumerate(keypoints):
                 try:
                     # Convert tensor to numpy if needed
                     if hasattr(kps, 'cpu'):
                         kps = kps.cpu().numpy()
                     
-                    # Calculate total confidence for this person
-                    if len(kps) > 0:
-                        conf_sum = sum(kp[2] for kp in kps if len(kp) > 2)
-                        print(f"[DEBUG] run_on_image: Person {i} confidence sum: {conf_sum}")
-                        if conf_sum > best_conf:
-                            best_conf = conf_sum
-                            best_person = kps
-                            best_idx = i
-                except Exception as e:
-                    print(f"[ERROR] Error evaluating person {i}: {str(e)}")
-            
-            print(f"[DEBUG] run_on_image: Selected person {best_idx} with confidence {best_conf}")
-            
-            # Create a new result with only the best person
-            if best_person is not None:
-                # Create new keypoints tensor with only the best person
-                import torch
-                if hasattr(keypoints, 'device'):
-                    device = keypoints.device
-                else:
-                    device = 'cpu'
-                
-                # Create single-person keypoints tensor
-                best_keypoints_tensor = torch.tensor([best_person], device=device)
-                
-                # Create a modified result with only the best person
-                modified_result = result
-                modified_result.keypoints.data = best_keypoints_tensor
-                
-                # Also filter boxes to match
-                if result.boxes is not None and len(result.boxes.data) > best_idx:
-                    best_box = result.boxes.data[best_idx:best_idx+1]  # Keep as tensor
-                    modified_result.boxes.data = best_box
-                
-                print(f"[DEBUG] run_on_image: Modified result to show only best person")
-                
-                # Plot the frame with only the best person
-                annotated_frame = modified_result.plot()
-                
-                # Process only the best person
-                kps = best_person
-                kps = best_person
-                try:
                     # Check if we have enough keypoints (at least 3 for eyes)
                     if len(kps) < 3:
-                        return annotated_frame
+                        continue
                     
                     # Draw vertical line between eyes and direction arrow
                     if len(kps) > 2:
@@ -191,7 +143,8 @@ def run_on_image(model, img, conf=0.25):
                                           cv2.FONT_HERSHEY_SIMPLEX, 0.5, (128, 128, 128), 1)
                                 
                 except Exception as e:
-                    print(f"[ERROR] Error processing best person: {str(e)}")
+                    print(f"[ERROR] Error processing person {i}: {str(e)}")
+                    continue
                     
         except Exception as e:
             print(f"[ERROR] Error extracting keypoints: {str(e)}")
@@ -212,12 +165,12 @@ def get_keypoints(model, img, conf=0.25):
         
         # Empty results check
         if not results or len(results) == 0:
-            print("[DEBUG] get_keypoints: No detections")
+            print("[INFO] No detections in get_keypoints")
             return []
             
         for result in results:
             if result.keypoints is None:
-                print("[DEBUG] get_keypoints: No keypoints in result")
+                print("[INFO] No keypoints in get_keypoints result")
                 continue
                 
             try:
@@ -225,52 +178,28 @@ def get_keypoints(model, img, conf=0.25):
                 
                 # Check if keypoints is empty
                 if keypoints is None or len(keypoints) == 0:
-                    print("[DEBUG] get_keypoints: Empty keypoints array")
+                    print("[INFO] Empty keypoints array in get_keypoints")
                     continue
-                
-                print(f"[DEBUG] get_keypoints: Found {len(keypoints)} people initially")
-                
-                # Find the person with the highest total keypoint confidence
-                best_person = None
-                best_conf = -1
-                best_idx = -1
                 
                 for i, kps in enumerate(keypoints):
                     # Skip invalid detections
                     if kps is None or not isinstance(kps, (list, tuple, np.ndarray)) or len(kps) == 0:
-                        print(f"[DEBUG] get_keypoints: Invalid keypoints for person {i}")
+                        print(f"[INFO] Invalid keypoints for person {i}")
                         continue
                     
-                    # Calculate total confidence for this person
-                    try:
-                        conf_sum = sum(kp[2] for kp in kps if len(kp) > 2)
-                        print(f"[DEBUG] get_keypoints: Person {i} confidence sum: {conf_sum}")
-                        if conf_sum > best_conf:
-                            best_conf = conf_sum
-                            best_person = kps
-                            best_idx = i
-                    except Exception as e:
-                        print(f"[ERROR] Error calculating confidence for person {i}: {str(e)}")
-                        continue
-                
-                print(f"[DEBUG] get_keypoints: Selected person {best_idx} with confidence {best_conf}")
-                
-                # Process only the best person
-                if best_person is not None:
                     person_kps = []
-                    for j in range(len(best_person)):
+                    for j in range(len(kps)):
                         try:
-                            if j >= len(best_person):
+                            if j >= len(kps):
                                 break
                                 
-                            x, y, c = best_person[j]
+                            x, y, c = kps[j]
                             person_kps.append([float(x), float(y), float(c)])
                         except Exception as e:
                             print(f"[ERROR] Error processing keypoint {j}: {str(e)}")
                             person_kps.append([0.0, 0.0, 0.0])  # Add dummy keypoint on error
                             
                     keypoints_list.append(person_kps)
-                    print(f"[DEBUG] get_keypoints: Returning data for 1 person (was {len(keypoints)} initially)")
             except Exception as e:
                 print(f"[ERROR] Error extracting keypoints from result: {str(e)}")
                 continue

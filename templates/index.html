@@ -110,6 +110,25 @@
         fetch('/keypoints_feed')
             .then(response => response.json())
             .then(data => {
+                function filterKeypoints(keypoints, names) {
+                    // Omit keypoints 11-16 (left_hip, right_hip, left_knee, right_knee, left_ankle, right_ankle)
+                    const filteredKeypoints = [];
+                    const filteredNames = [];
+                    
+                    for (let i = 0; i < keypoints.length; i++) {
+                        if (i < 11 || i > 16) { // Keep 0-10 and 17+
+                            filteredKeypoints.push(keypoints[i]);
+                            if (names && names[i]) {
+                                filteredNames.push(names[i]);
+                            } else {
+                                filteredNames.push(`kp_${i}`);
+                            }
+                        }
+                    }
+                    
+                    return { keypoints: filteredKeypoints, names: filteredNames };
+                }
+                
                 function renderKeypointsTable(data) {
                     if (!data || !data.keypoints || data.keypoints.length === 0) {
                         return '<em>No keypoints detected.</em>';
@@ -118,10 +137,12 @@
                     if (Array.isArray(data.keypoints[0])) {
                         data.keypoints.forEach((person, idx) => {
                             html += `<h3>Person ${idx + 1}</h3>`;
-                            html += keypointsTable(person, data.keypoint_names);
+                            const filtered = filterKeypoints(person, data.keypoint_names);
+                            html += keypointsTable(filtered.keypoints, filtered.names);
                         });
                     } else {
-                        html = keypointsTable(data.keypoints, data.keypoint_names);
+                        const filtered = filterKeypoints(data.keypoints, data.keypoint_names);
+                        html = keypointsTable(filtered.keypoints, filtered.names);
                     }
                     return html;
                 }
