@@ -8,6 +8,7 @@ import numbers
 
 app = Flask(__name__)
 model = YOLO('yolov8l-pose.pt')
+# model = YOLO('yolo11l-pose.pt')
 
 latest_keypoints = []
 latest_classification = {}

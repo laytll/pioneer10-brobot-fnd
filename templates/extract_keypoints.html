@@ -10,15 +10,26 @@
             margin: 20px;
         }
         .container {
-            max-width: 800px;
+            max-width: 1200px;
             margin: 0 auto;
+            display: flex;
+            gap: 30px;
+        }
+        .left-panel {
+            flex: 1;
+            min-width: 500px;
+        }
+        .right-panel {
+            flex: 1;
+            min-width: 400px;
         }
         .upload-section {
             border: 2px dashed #ccc;
-            padding: 40px;
+            padding: 30px;
             text-align: center;
-            margin-bottom: 30px;
+            margin-bottom: 20px;
             transition: border-color 0.3s ease;
+            border-radius: 8px;
         }
         .upload-section.dragover {
             border-color: #007bff;
@@ -59,13 +70,37 @@
             background: #f7f7f7;
             border-radius: 6px;
             padding: 12px;
-            margin-top: 20px;
+            margin-top: 10px;
             text-align: left;
         }
         #results pre {
             white-space: pre;
-            font-size: 15px;
+            font-size: 14px;
             margin: 0;
+        }
+        .image-preview-section {
+            background: #f9f9f9;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+            min-height: 400px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .image-preview-section img {
+            max-width: 100%;
+            max-height: 70vh;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .placeholder-text {
+            color: #666;
+            font-style: italic;
+            font-size: 18px;
         }
         .format-buttons {
             margin: 15px 0;
@@ -120,26 +155,34 @@
         <a href="{{ url_for('index') }}">Back to Live Pose</a>
     </div>
     <div class="container">
-        <h1>Keypoint Extraction</h1>
-        <div class="upload-section" id="upload-section">
-            <h2>Upload Image</h2>
-            <p>Drag and drop an image here or click to select</p>
-            <form id="upload-form">
-                <input type="file" id="upload-image" name="image" accept="image/*" required style="display: none;">
-                <button type="button" id="select-file-btn" style="font-size: 1.2em; padding: 12px 32px; margin-top: 10px;">Select Image</button>
-                <br><br>
-                <button type="submit" id="extract-btn" style="font-size: 1.2em; padding: 12px 32px; margin-top: 10px; display: none;">Extract Keypoints</button>
-            </form>
-            <div id="file-info" style="margin-top: 15px; font-style: italic; color: #666;"></div>
+        <div class="left-panel">
+            <h1>Keypoint Extraction</h1>
+            <div class="upload-section" id="upload-section">
+                <h3>Upload Image</h3>
+                <p>Drag and drop an image here or click to select</p>
+                <form id="upload-form">
+                    <input type="file" id="upload-image" name="image" accept="image/*" required style="display: none;">
+                    <button type="button" id="select-file-btn" style="font-size: 1.1em; padding: 10px 24px; margin-top: 8px;">Select Image</button>
+                    <br><br>
+                    <button type="submit" id="extract-btn" style="font-size: 1.1em; padding: 10px 24px; margin-top: 8px; display: none;">Extract Keypoints</button>
+                </form>
+                <div id="file-info" style="margin-top: 12px; font-style: italic; color: #666;"></div>
+            </div>
+            <div id="results">
+                <!-- Results will be displayed here -->
+            </div>
         </div>
-        <div id="image-preview" style="margin-top:20px;text-align:center;"></div>
-        <div id="results">
-            <!-- Results will be displayed here -->
+        <div class="right-panel">
+            <h1>&nbsp;</h1> <!-- Spacer to align with left panel -->
+            <div class="image-preview-section" id="image-preview">
+                <div class="placeholder-text">Image preview will appear here</div>
+            </div>
         </div>
     </div>
     <script>
     let currentKeypointsData = null;
-    let currentFormat = 'table';
+    let currentFormat = 'csv';
+    let currentFilename = '';
 
     // Set up drag and drop functionality
     const uploadSection = document.getElementById('upload-section');
@@ -196,6 +239,7 @@
     function handleFileSelect() {
         const file = fileInput.files[0];
         if (file) {
+            currentFilename = file.name;
             fileInfo.textContent = `Selected: ${file.name}`;
             extractBtn.style.display = 'inline-block';
         }
@@ -215,7 +259,7 @@
         .then(response => response.blob())
         .then(blob => {
             var url = URL.createObjectURL(blob);
-            document.getElementById('image-preview').innerHTML = '<img src="' + url + '" style="max-width:100%;border:1px solid #ccc;" />';
+            document.getElementById('image-preview').innerHTML = '<img src="' + url + '" alt="Processed image with keypoints" />';
         });
         // Then show the keypoints
         fetch('/extract_keypoints', {
@@ -278,7 +322,6 @@
         // If multiple persons detected, show each in a separate table
         if (Array.isArray(data.keypoints[0])) {
             data.keypoints.forEach((person, idx) => {
-                html += `<h3>Person ${idx + 1}</h3>`;
                 const filtered = filterKeypoints(person, data.keypoint_names);
                 html += keypointsTable(filtered.keypoints, filtered.names);
             });
@@ -307,31 +350,38 @@
         }
         
         let csv = '';
+        let dataOnlyRows = [];
         
         if (Array.isArray(data.keypoints[0])) {
             // Multiple persons - each person gets its own single row
             data.keypoints.forEach((person, idx) => {
                 const filtered = filterKeypoints(person, data.keypoint_names);
+                const csvData = generateSingleRowCSV(filtered.keypoints, filtered.names);
                 if (idx > 0) csv += '\n\n';
-                csv += `Person ${idx + 1}\n`;
-                csv += generateSingleRowCSV(filtered.keypoints, filtered.names);
+                csv += csvData.full;
+                dataOnlyRows.push(csvData.values);
             });
         } else {
             // Single person
             const filtered = filterKeypoints(data.keypoints, data.keypoint_names);
-            csv = generateSingleRowCSV(filtered.keypoints, filtered.names);
+            const csvData = generateSingleRowCSV(filtered.keypoints, filtered.names);
+            csv = csvData.full;
+            dataOnlyRows.push(csvData.values);
         }
         
+        // Store data-only rows for copying
+        const dataOnly = dataOnlyRows.join('\n');
+        
         return `<div class="csv-container">
-            <button class="copy-btn" onclick="copyCSVToClipboard(this)">Copy CSV</button>
+            <button class="copy-btn" onclick="copyCSVToClipboard(this, '${dataOnly.replace(/'/g, "\\'")}')">Copy Data</button>
             <pre>${csv}</pre>
         </div>`;
     }
 
     function generateSingleRowCSV(keypoints, names) {
-        // Create header row with keypoint names
-        let headers = [];
-        let values = [];
+        // Create header row with filename and keypoint names
+        let headers = ['filename'];
+        let values = [currentFilename || 'unknown'];
         
         for (let i = 0; i < keypoints.length; i++) {
             let [x, y, conf] = keypoints[i];
@@ -341,12 +391,21 @@
             values.push(x.toFixed(1), y.toFixed(1), conf.toFixed(3));
         }
         
-        return headers.join(',') + '\n' + values.join(',');
+        // Return both headers and values, but store data separately for copying
+        const csvData = {
+            headers: headers.join(','),
+            values: values.join(','),
+            full: headers.join(',') + '\n' + values.join(',')
+        };
+        
+        return csvData;
     }
 
-    function copyCSVToClipboard(button) {
-        const csvText = button.nextElementSibling.textContent;
-        navigator.clipboard.writeText(csvText).then(() => {
+    function copyCSVToClipboard(button, dataOnly) {
+        // Use dataOnly if provided, otherwise fall back to full text
+        const textToCopy = dataOnly || button.nextElementSibling.textContent;
+        
+        navigator.clipboard.writeText(textToCopy).then(() => {
             const originalText = button.textContent;
             button.textContent = 'Copied!';
             button.classList.add('copy-success');
@@ -358,7 +417,7 @@
             console.error('Failed to copy: ', err);
             // Fallback for older browsers
             const textArea = document.createElement('textarea');
-            textArea.value = csvText;
+            textArea.value = textToCopy;
             document.body.appendChild(textArea);
             textArea.select();
             document.execCommand('copy');
