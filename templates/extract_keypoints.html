@@ -18,6 +18,11 @@
             padding: 40px;
             text-align: center;
             margin-bottom: 30px;
+            transition: border-color 0.3s ease;
+        }
+        .upload-section.dragover {
+            border-color: #007bff;
+            background-color: #f8f9fa;
         }
         .nav {
             position: absolute;
@@ -116,13 +121,16 @@
     </div>
     <div class="container">
         <h1>Keypoint Extraction</h1>
-        <div class="upload-section">
+        <div class="upload-section" id="upload-section">
             <h2>Upload Image</h2>
+            <p>Drag and drop an image here or click to select</p>
             <form id="upload-form">
-                <input type="file" id="upload-image" name="image" accept="image/*" required>
+                <input type="file" id="upload-image" name="image" accept="image/*" required style="display: none;">
+                <button type="button" id="select-file-btn" style="font-size: 1.2em; padding: 12px 32px; margin-top: 10px;">Select Image</button>
                 <br><br>
-                <button type="submit">Extract Keypoints</button>
+                <button type="submit" id="extract-btn" style="font-size: 1.2em; padding: 12px 32px; margin-top: 10px; display: none;">Extract Keypoints</button>
             </form>
+            <div id="file-info" style="margin-top: 15px; font-style: italic; color: #666;"></div>
         </div>
         <div id="image-preview" style="margin-top:20px;text-align:center;"></div>
         <div id="results">
@@ -132,6 +140,66 @@
     <script>
     let currentKeypointsData = null;
     let currentFormat = 'table';
+
+    // Set up drag and drop functionality
+    const uploadSection = document.getElementById('upload-section');
+    const fileInput = document.getElementById('upload-image');
+    const selectFileBtn = document.getElementById('select-file-btn');
+    const extractBtn = document.getElementById('extract-btn');
+    const fileInfo = document.getElementById('file-info');
+
+    // Prevent default drag behaviors
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        uploadSection.addEventListener(eventName, preventDefaults, false);
+        document.body.addEventListener(eventName, preventDefaults, false);
+    });
+
+    // Highlight drop area when item is dragged over it
+    ['dragenter', 'dragover'].forEach(eventName => {
+        uploadSection.addEventListener(eventName, highlight, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+        uploadSection.addEventListener(eventName, unhighlight, false);
+    });
+
+    // Handle dropped files
+    uploadSection.addEventListener('drop', handleDrop, false);
+
+    // Handle file selection button
+    selectFileBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', handleFileSelect);
+
+    function preventDefaults(e) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+
+    function highlight(e) {
+        uploadSection.classList.add('dragover');
+    }
+
+    function unhighlight(e) {
+        uploadSection.classList.remove('dragover');
+    }
+
+    function handleDrop(e) {
+        const dt = e.dataTransfer;
+        const files = dt.files;
+        
+        if (files.length > 0) {
+            fileInput.files = files;
+            handleFileSelect();
+        }
+    }
+
+    function handleFileSelect() {
+        const file = fileInput.files[0];
+        if (file) {
+            fileInfo.textContent = `Selected: ${file.name}`;
+            extractBtn.style.display = 'inline-block';
+        }
+    }
 
     document.getElementById('upload-form').onsubmit = function(e) {
         e.preventDefault();
@@ -241,17 +309,17 @@
         let csv = '';
         
         if (Array.isArray(data.keypoints[0])) {
-            // Multiple persons
+            // Multiple persons - each person gets its own single row
             data.keypoints.forEach((person, idx) => {
                 const filtered = filterKeypoints(person, data.keypoint_names);
                 if (idx > 0) csv += '\n\n';
                 csv += `Person ${idx + 1}\n`;
-                csv += generateCSVContent(filtered.keypoints, filtered.names);
+                csv += generateSingleRowCSV(filtered.keypoints, filtered.names);
             });
         } else {
             // Single person
             const filtered = filterKeypoints(data.keypoints, data.keypoint_names);
-            csv = generateCSVContent(filtered.keypoints, filtered.names);
+            csv = generateSingleRowCSV(filtered.keypoints, filtered.names);
         }
         
         return `<div class="csv-container">
@@ -260,14 +328,20 @@
         </div>`;
     }
 
-    function generateCSVContent(keypoints, names) {
-        let csv = 'keypoint,x,y,confidence\n';
+    function generateSingleRowCSV(keypoints, names) {
+        // Create header row with keypoint names
+        let headers = [];
+        let values = [];
+        
         for (let i = 0; i < keypoints.length; i++) {
             let [x, y, conf] = keypoints[i];
             let name = names && names[i] ? names[i] : `kp_${i}`;
-            csv += `${name},${x.toFixed(1)},${y.toFixed(1)},${conf.toFixed(3)}\n`;
+            
+            headers.push(`${name}_x`, `${name}_y`, `${name}_conf`);
+            values.push(x.toFixed(1), y.toFixed(1), conf.toFixed(3));
         }
-        return csv;
+        
+        return headers.join(',') + '\n' + values.join(',');
     }
 
     function copyCSVToClipboard(button) {
