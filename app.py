@@ -46,48 +46,87 @@ def gen_frames():
                 print("[ERROR] Failed to read frame from camera. Retrying...")
                 time.sleep(0.1)
                 continue  # Try again instead of breaking
-            # Process frame with YOLOv8
+            # Process frame with YOLOv8 - run model once and reuse results
             try:
-                # Try to get keypoints first
-                keypoints_list = get_keypoints(model, frame)
-                latest_keypoints = keypoints_list
+                # Run model once to get results
+                model_results = model.predict(source=frame, conf=0.25, save=False, verbose=False)
+                print(f"[DEBUG] gen_frames: Model returned {len(model_results) if model_results else 0} results")
                 
-                # Only process the image if we successfully got keypoints (prevents duplicated model calls)
-                result_img = run_on_image(model, frame)
+                # Extract keypoints from results and select best person
+                best_person = None
+                best_conf = -1
+                best_idx = -1
+                all_people = []
                 
-                # Only classify if we have valid keypoints
-                if keypoints_list:
-                    try:
-                        # Check which format we received (direct or nested)
-                        if (isinstance(keypoints_list[0], (list, tuple, np.ndarray)) and
-                            keypoints_list[0] and
-                            isinstance(keypoints_list[0][0], numbers.Number)):
-                            if is_valid_keypoints(keypoints_list[0]):
-                                latest_classification = classify_pose(keypoints_list[0])
-                                latest_direction = get_person_direction(keypoints_list[0])
-                            else:
-                                print(f"[WARNING] Skipping analysis: invalid keypoints format in format 1")
-                        elif (isinstance(keypoints_list[0], (list, tuple, np.ndarray)) and
-                              keypoints_list[0] and
-                              isinstance(keypoints_list[0][0], (list, tuple, np.ndarray)) and
-                              keypoints_list[0][0] and
-                              isinstance(keypoints_list[0][0][0], numbers.Number)):
-                            # Only process if the nested list is valid and not empty
-                            if is_valid_keypoints(keypoints_list[0][0]):
-                                latest_classification = classify_pose(keypoints_list[0][0])
-                                latest_direction = get_person_direction(keypoints_list[0][0])
-                            # Do not warn for format 2, just skip silently
-                        else:
-                            print(f"[WARNING] Unexpected keypoints format: {type(keypoints_list[0])}")
-                            latest_classification = {}
-                            latest_direction = {}
-                    except Exception as e:
-                        print(f"[ERROR] Error in classification: {str(e)}")
-                        latest_classification = {}
-                        latest_direction = {}
+                if model_results and len(model_results) > 0:
+                    result = model_results[0]
+                    if result.keypoints is not None and result.keypoints.data is not None:
+                        keypoints_data = result.keypoints.data.cpu().numpy() if hasattr(result.keypoints.data, 'cpu') else result.keypoints.data
+                        print(f"[DEBUG] gen_frames: Found {len(keypoints_data)} people in model results")
+                        
+                        # Get detection confidence scores (much more reliable than keypoint confidence sums)
+                        detection_confidences = []
+                        if result.boxes is not None and result.boxes.conf is not None:
+                            detection_confidences = result.boxes.conf.cpu().numpy() if hasattr(result.boxes.conf, 'cpu') else result.boxes.conf
+                            print(f"[DEBUG] gen_frames: Detection confidences: {detection_confidences}")
+                        
+                        for i, kps in enumerate(keypoints_data):
+                            if kps is not None and len(kps) > 0:
+                                # Convert to list format for consistency
+                                person_kps = []
+                                for j in range(len(kps)):
+                                    x, y, c = kps[j]
+                                    person_kps.append([float(x), float(y), float(c)])
+                                all_people.append(person_kps)
+                                
+                                # Use model's detection confidence if available, otherwise fall back to keypoint sum
+                                if i < len(detection_confidences):
+                                    detection_conf = float(detection_confidences[i])
+                                    print(f"[DEBUG] gen_frames: Person {i} detection confidence: {detection_conf}")
+                                    if detection_conf > best_conf:
+                                        best_conf = detection_conf
+                                        best_person = person_kps
+                                        best_idx = i
+                                else:
+                                    # Fallback to keypoint confidence sum if no detection confidence
+                                    conf_sum = sum(kp[2] for kp in person_kps if len(kp) > 2)
+                                    print(f"[DEBUG] gen_frames: Person {i} keypoint confidence sum: {conf_sum} (fallback)")
+                                    if conf_sum > best_conf:
+                                        best_conf = conf_sum
+                                        best_person = person_kps
+                                        best_idx = i
+                
+                latest_keypoints = [best_person] if best_person else []
+                print(f"[DEBUG] gen_frames: Selected person {best_idx} with confidence {best_conf}")
+                
+                person_kps = best_person
+                if person_kps:
+                    latest_classification = classify_pose(person_kps)
+                    latest_direction = get_person_direction(person_kps)
                 else:
                     latest_classification = {}
                     latest_direction = {}
+                
+                # Use the same model results for annotation, but filter to show only best person
+                if best_person is not None and best_idx >= 0:
+                    # Create modified results showing only the best person
+                    import torch
+                    modified_result = model_results[0]
+                    
+                    # Filter keypoints to only the best person
+                    best_keypoints_tensor = torch.tensor([keypoints_data[best_idx]], 
+                                                       device=modified_result.keypoints.data.device if hasattr(modified_result.keypoints.data, 'device') else 'cpu')
+                    modified_result.keypoints.data = best_keypoints_tensor
+                    
+                    # Filter boxes to match if available
+                    if modified_result.boxes is not None and len(modified_result.boxes.data) > best_idx:
+                        best_box = modified_result.boxes.data[best_idx:best_idx+1]
+                        modified_result.boxes.data = best_box
+                    
+                    result_img = modified_result.plot()
+                    print(f"[DEBUG] gen_frames: Annotated image with best person only")
+                else:
+                    result_img = frame  # No person found, use original frame
             except Exception as e:
                 print(f"[ERROR] Error processing frame: {str(e)}")
                 result_img = frame  # Use original frame on error
@@ -172,14 +211,62 @@ def extract_keypoints_page():
 
 @app.route('/extract_keypoints', methods=['POST'])
 def extract_keypoints():
+    print("[DEBUG] extract_keypoints endpoint called")
     if 'image' not in request.files:
         return jsonify({'error': 'No image uploaded'}), 400
     file = request.files['image']
     file_bytes = file.read()
     npimg = np.frombuffer(file_bytes, np.uint8)
     img = cv2.imdecode(npimg, cv2.IMREAD_COLOR)
-    keypoints_list = get_keypoints(model, img)
-    # COCO order for YOLOv8-pose: [nose, left_eye, right_eye, left_ear, right_ear, left_shoulder, right_shoulder, left_elbow, right_elbow, left_wrist, right_wrist, left_hip, right_hip, left_knee, right_knee, left_ankle, right_ankle]
+    
+    # Run model once and reuse results for consistency
+    model_results = model.predict(source=img, conf=0.25, save=False, verbose=False)
+    print(f"[DEBUG] extract_keypoints: Model returned {len(model_results) if model_results else 0} results")
+    
+    best_person = None
+    best_conf = -1
+    best_idx = -1
+    
+    if model_results and len(model_results) > 0:
+        result = model_results[0]
+        if result.keypoints is not None and result.keypoints.data is not None:
+            keypoints_data = result.keypoints.data.cpu().numpy() if hasattr(result.keypoints.data, 'cpu') else result.keypoints.data
+            print(f"[DEBUG] extract_keypoints: Found {len(keypoints_data)} people in model results")
+            
+            # Get detection confidence scores (much more reliable than keypoint confidence sums)
+            detection_confidences = []
+            if result.boxes is not None and result.boxes.conf is not None:
+                detection_confidences = result.boxes.conf.cpu().numpy() if hasattr(result.boxes.conf, 'cpu') else result.boxes.conf
+                print(f"[DEBUG] extract_keypoints: Detection confidences: {detection_confidences}")
+            
+            for i, kps in enumerate(keypoints_data):
+                if kps is not None and len(kps) > 0:
+                    # Convert to list format for consistency
+                    person_kps = []
+                    for j in range(len(kps)):
+                        x, y, c = kps[j]
+                        person_kps.append([float(x), float(y), float(c)])
+                    
+                    # Use model's detection confidence if available, otherwise fall back to keypoint sum
+                    if i < len(detection_confidences):
+                        detection_conf = float(detection_confidences[i])
+                        print(f"[DEBUG] extract_keypoints: Person {i} detection confidence: {detection_conf}")
+                        if detection_conf > best_conf:
+                            best_conf = detection_conf
+                            best_person = person_kps
+                            best_idx = i
+                    else:
+                        # Fallback to keypoint confidence sum if no detection confidence
+                        conf_sum = sum(kp[2] for kp in person_kps if len(kp) > 2)
+                        print(f"[DEBUG] extract_keypoints: Person {i} keypoint confidence sum: {conf_sum} (fallback)")
+                        if conf_sum > best_conf:
+                            best_conf = conf_sum
+                            best_person = person_kps
+                            best_idx = i
+    
+    keypoints_list = [best_person] if best_person else []
+    print(f"[DEBUG] extract_keypoints: Returning data for {len(keypoints_list)} people (selected person {best_idx})")
+    
     keypoint_names = [
         'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
         'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
@@ -190,15 +277,84 @@ def extract_keypoints():
 
 @app.route('/extract_keypoints_image', methods=['POST'])
 def extract_keypoints_image():
+    print("[DEBUG] extract_keypoints_image endpoint called")
     if 'image' not in request.files:
         return '', 400
     file = request.files['image']
     file_bytes = file.read()
     npimg = np.frombuffer(file_bytes, np.uint8)
     img = cv2.imdecode(npimg, cv2.IMREAD_COLOR)
-    result_img = run_on_image(model, img)
+    
+    # Run model once and reuse results for consistency
+    model_results = model.predict(source=img, conf=0.25, save=False, verbose=False)
+    print(f"[DEBUG] extract_keypoints_image: Model returned {len(model_results) if model_results else 0} results")
+    
+    best_person = None
+    best_conf = -1
+    best_idx = -1
+    
+    if model_results and len(model_results) > 0:
+        result = model_results[0]
+        if result.keypoints is not None and result.keypoints.data is not None:
+            keypoints_data = result.keypoints.data.cpu().numpy() if hasattr(result.keypoints.data, 'cpu') else result.keypoints.data
+            print(f"[DEBUG] extract_keypoints_image: Found {len(keypoints_data)} people in model results")
+            
+            # Get detection confidence scores (much more reliable than keypoint confidence sums)
+            detection_confidences = []
+            if result.boxes is not None and result.boxes.conf is not None:
+                detection_confidences = result.boxes.conf.cpu().numpy() if hasattr(result.boxes.conf, 'cpu') else result.boxes.conf
+                print(f"[DEBUG] extract_keypoints_image: Detection confidences: {detection_confidences}")
+            
+            for i, kps in enumerate(keypoints_data):
+                if kps is not None and len(kps) > 0:
+                    # Convert to list format for consistency
+                    person_kps = []
+                    for j in range(len(kps)):
+                        x, y, c = kps[j]
+                        person_kps.append([float(x), float(y), float(c)])
+                    
+                    # Use model's detection confidence if available, otherwise fall back to keypoint sum
+                    if i < len(detection_confidences):
+                        detection_conf = float(detection_confidences[i])
+                        print(f"[DEBUG] extract_keypoints_image: Person {i} detection confidence: {detection_conf}")
+                        if detection_conf > best_conf:
+                            best_conf = detection_conf
+                            best_person = person_kps
+                            best_idx = i
+                    else:
+                        # Fallback to keypoint confidence sum if no detection confidence
+                        conf_sum = sum(kp[2] for kp in person_kps if len(kp) > 2)
+                        print(f"[DEBUG] extract_keypoints_image: Person {i} keypoint confidence sum: {conf_sum} (fallback)")
+                        if conf_sum > best_conf:
+                            best_conf = conf_sum
+                            best_person = person_kps
+                            best_idx = i
+    
+    # Generate annotated image using the same detection results
+    if best_person is not None and best_idx >= 0:
+        print(f"[DEBUG] extract_keypoints_image: Selected person {best_idx} with confidence {best_conf}")
+        # Create modified results showing only the best person
+        import torch
+        modified_result = model_results[0]
+        
+        # Filter keypoints to only the best person
+        best_keypoints_tensor = torch.tensor([keypoints_data[best_idx]], 
+                                           device=modified_result.keypoints.data.device if hasattr(modified_result.keypoints.data, 'device') else 'cpu')
+        modified_result.keypoints.data = best_keypoints_tensor
+        
+        # Filter boxes to match if available
+        if modified_result.boxes is not None and len(modified_result.boxes.data) > best_idx:
+            best_box = modified_result.boxes.data[best_idx:best_idx+1]
+            modified_result.boxes.data = best_box
+        
+        result_img = modified_result.plot()
+        print(f"[DEBUG] extract_keypoints_image: Annotated image with best person only")
+    else:
+        print("[DEBUG] extract_keypoints_image: No person found")
+        result_img = img
+    
     _, img_encoded = cv2.imencode('.jpg', result_img)
     return app.response_class(img_encoded.tobytes(), mimetype='image/jpeg')
 
 if __name__ == '__main__':
-    app.run(debug=True, use_reloader=False, threaded=True)
+    app.run(debug=True, use_reloader=False, threaded=True, port=5001)
