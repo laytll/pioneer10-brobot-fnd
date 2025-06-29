@@ -7,7 +7,7 @@ from yolov8_utils import run_on_image, get_keypoints, classify_pose, get_person_
 import numbers
 
 app = Flask(__name__)
-model = YOLO('yolov8x-pose.pt')
+model = YOLO('yolov8n-pose.pt')
 # model = YOLO('yolo11l-pose.pt')
 
 latest_keypoints = []
