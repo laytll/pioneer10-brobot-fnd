@@ -357,5 +357,128 @@ def extract_keypoints_image():
     _, img_encoded = cv2.imencode('.jpg', result_img)
     return app.response_class(img_encoded.tobytes(), mimetype='image/jpeg')
 
+@app.route('/api/extract_keypoints', methods=['POST'])
+def api_extract_keypoints():
+    """API endpoint for React frontend - returns JSON with image and keypoints data"""
+    print("[DEBUG] api_extract_keypoints endpoint called")
+    
+    if 'file' not in request.files:
+        return jsonify({'success': False, 'error': 'No file provided'}), 400
+    
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify({'success': False, 'error': 'No file selected'}), 400
+    
+    try:
+        # Read and decode image
+        file_bytes = file.read()
+        npimg = np.frombuffer(file_bytes, np.uint8)
+        img = cv2.imdecode(npimg, cv2.IMREAD_COLOR)
+        
+        if img is None:
+            return jsonify({'success': False, 'error': 'Invalid image file'}), 400
+        
+        # Run model once and reuse results for consistency
+        model_results = model.predict(source=img, conf=0.25, save=False, verbose=False)
+        print(f"[DEBUG] api_extract_keypoints: Model returned {len(model_results) if model_results else 0} results")
+        
+        best_person = None
+        best_conf = -1
+        best_idx = -1
+        all_people = []
+        
+        if model_results and len(model_results) > 0:
+            result = model_results[0]
+            if result.keypoints is not None and result.keypoints.data is not None:
+                keypoints_data = result.keypoints.data.cpu().numpy() if hasattr(result.keypoints.data, 'cpu') else result.keypoints.data
+                print(f"[DEBUG] api_extract_keypoints: Found {len(keypoints_data)} people in model results")
+                
+                # Get detection confidence scores
+                detection_confidences = []
+                if result.boxes is not None and result.boxes.conf is not None:
+                    detection_confidences = result.boxes.conf.cpu().numpy() if hasattr(result.boxes.conf, 'cpu') else result.boxes.conf
+                    print(f"[DEBUG] api_extract_keypoints: Detection confidences: {detection_confidences}")
+                
+                for i, kps in enumerate(keypoints_data):
+                    if kps is not None and len(kps) > 0:
+                        # Convert to list format for consistency
+                        person_kps = []
+                        for j in range(len(kps)):
+                            x, y, c = kps[j]
+                            person_kps.append([float(x), float(y), float(c)])
+                        all_people.append(person_kps)
+                        
+                        # Use model's detection confidence if available
+                        if i < len(detection_confidences):
+                            detection_conf = float(detection_confidences[i])
+                            print(f"[DEBUG] api_extract_keypoints: Person {i} detection confidence: {detection_conf}")
+                            if detection_conf > best_conf:
+                                best_conf = detection_conf
+                                best_person = person_kps
+                                best_idx = i
+                        else:
+                            # Fallback to keypoint confidence sum
+                            conf_sum = sum(kp[2] for kp in person_kps if len(kp) > 2)
+                            print(f"[DEBUG] api_extract_keypoints: Person {i} keypoint confidence sum: {conf_sum} (fallback)")
+                            if conf_sum > best_conf:
+                                best_conf = conf_sum
+                                best_person = person_kps
+                                best_idx = i
+        
+        # Generate annotated image
+        if best_person is not None and best_idx >= 0:
+            print(f"[DEBUG] api_extract_keypoints: Selected person {best_idx} with confidence {best_conf}")
+            # Create modified results showing only the best person
+            import torch
+            modified_result = model_results[0]
+            
+            # Filter keypoints to only the best person
+            best_keypoints_tensor = torch.tensor([keypoints_data[best_idx]], 
+                                               device=modified_result.keypoints.data.device if hasattr(modified_result.keypoints.data, 'device') else 'cpu')
+            modified_result.keypoints.data = best_keypoints_tensor
+            
+            # Filter boxes to match if available
+            if modified_result.boxes is not None and len(modified_result.boxes.data) > best_idx:
+                best_box = modified_result.boxes.data[best_idx:best_idx+1]
+                modified_result.boxes.data = best_box
+            
+            result_img = modified_result.plot()
+            print(f"[DEBUG] api_extract_keypoints: Annotated image with best person only")
+        else:
+            print("[DEBUG] api_extract_keypoints: No person found")
+            result_img = img
+        
+        # Encode image to base64
+        _, img_encoded = cv2.imencode('.jpg', result_img)
+        import base64
+        img_base64 = base64.b64encode(img_encoded.tobytes()).decode('utf-8')
+        
+        # Prepare keypoint names
+        keypoint_names = [
+            'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
+            'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
+            'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
+            'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
+        ]
+        
+        # Return JSON response
+        response_data = {
+            'success': True,
+            'image': img_base64,
+            'keypoints': best_person if best_person else [],
+            'all_people': all_people,
+            'keypoint_names': keypoint_names,
+            'filename': file.filename,
+            'detection_confidence': float(best_conf) if best_conf > -1 else 0.0,
+            'person_count': len(all_people)
+        }
+        
+        print(f"[DEBUG] api_extract_keypoints: Returning data for {len(all_people)} people, selected person {best_idx}")
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"[ERROR] api_extract_keypoints: {str(e)}")
+        return jsonify({'success': False, 'error': f'Processing failed: {str(e)}'}), 500
+
 if __name__ == '__main__':
-    app.run(debug=True, use_reloader=False, threaded=True, port=5001)
+    app.run(debug=True, use_reloader=False, threaded=True, port=5002)
