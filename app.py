@@ -274,7 +274,11 @@ def extract_keypoints():
         'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
         'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
     ]
-    return jsonify({'keypoints': keypoints_list, 'keypoint_names': keypoint_names})
+    return jsonify({
+        'success': True,
+        'keypoints': keypoints_list, 
+        'keypoint_names': keypoint_names
+    })
 
 @app.route('/extract_keypoints_image', methods=['POST'])
 def extract_keypoints_image():
@@ -362,10 +366,10 @@ def api_extract_keypoints():
     """API endpoint for React frontend - returns JSON with image and keypoints data"""
     print("[DEBUG] api_extract_keypoints endpoint called")
     
-    if 'file' not in request.files:
-        return jsonify({'success': False, 'error': 'No file provided'}), 400
+    if 'image' not in request.files:
+        return jsonify({'success': False, 'error': 'No image provided'}), 400
     
-    file = request.files['file']
+    file = request.files['image']
     if file.filename == '':
         return jsonify({'success': False, 'error': 'No file selected'}), 400
     
