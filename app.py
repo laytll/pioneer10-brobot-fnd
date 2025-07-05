@@ -485,4 +485,4 @@ def api_extract_keypoints():
         return jsonify({'success': False, 'error': f'Processing failed: {str(e)}'}), 500
 
 if __name__ == '__main__':
-    app.run(debug=True, use_reloader=False, threaded=True, port=5002)
+    app.run(debug=True, use_reloader=False, threaded=True, port=5001)

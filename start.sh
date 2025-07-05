@@ -20,7 +20,7 @@ if [ ! -d "frontend/node_modules" ]; then
     cd frontend && npm install && cd ..
 fi
 
-echo "🏗️  Starting Flask backend on port 5002..."
+echo "🏗️  Starting Flask backend on port 5001..."
 python app.py &
 BACKEND_PID=$!
 
@@ -33,7 +33,7 @@ FRONTEND_PID=$!
 
 echo "✅ Both services started!"
 echo "📱 Frontend: http://localhost:3000"
-echo "🔧 Backend: http://localhost:5002"
+echo "🔧 Backend: http://localhost:5001"
 echo ""
 echo "Press Ctrl+C to stop both services..."
 
