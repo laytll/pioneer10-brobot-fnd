@@ -1,4 +1,5 @@
 from flask import Flask, render_template, Response, jsonify, request
+from flask_cors import CORS
 import cv2
 import numpy as np
 import time
@@ -7,6 +8,7 @@ from yolov8_utils import run_on_image, get_keypoints, classify_pose, get_person_
 import numbers
 
 app = Flask(__name__)
+CORS(app)
 model = YOLO('yolov8x-pose.pt')
 # model = YOLO('yolo11l-pose.pt')
 
