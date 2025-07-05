@@ -4,14 +4,15 @@ A modern web application for pose estimation and workout form analysis using YOL
 
 ## 🚀 Quick Start
 
-1. **Run the application**:
+1. **Manage the application**:
    ```bash
-   ./start.sh
+   ./start.sh (automatically opens a browser at http://localhost:5001)
+   ./stop.sh
    ```
 
-2. **Open your browser**:
+2. **Application**:
    - Frontend: http://localhost:3000
-   - Backend API: http://localhost:5002
+   - Backend API: http://localhost:5001
 
 That's it! The script will automatically install dependencies and start both services.
 
@@ -45,7 +46,7 @@ npm start
 ```
 ┌─────────────────┐     ┌─────────────────┐
 │   React Frontend │────▶│   Flask Backend │
-│   (Port 3000)   │     │   (Port 5002)   │
+│   (Port 3000)   │     │   (Port 5001)   │
 └─────────────────┘     └─────────────────┘
          │                        │
          │                        ▼
@@ -76,8 +77,6 @@ npm start
 ```
 ├── app.py                          # Flask backend
 ├── yolov8_utils.py                 # Pose analysis utilities  
-├── templates/                      # Original HTML templates (legacy)
-│   └── extract_keypoints.html     # Original vanilla JS implementation
 ├── frontend/                       # React frontend
 │   ├── src/
 │   │   ├── components/
@@ -113,12 +112,6 @@ Processes an uploaded image and returns keypoints with annotated image.
   "person_count": 1
 }
 ```
-
-### Legacy Endpoints (for original HTML templates)
-- `GET /` - Original live pose page
-- `GET /extract_keypoints_page` - Original keypoint extraction page
-- `POST /extract_keypoints` - JSON keypoints only
-- `POST /extract_keypoints_image` - Annotated image only
 
 ## 🎯 Features
 
@@ -156,7 +149,7 @@ model = YOLO('yolov8n-pose.pt')  # Nano (fastest)
 The React app proxies API calls to Flask. Change in `frontend/package.json`:
 
 ```json
-"proxy": "http://localhost:5002"
+"proxy": "http://localhost:5001"
 ```
 
 ## 🎨 Customization
@@ -173,11 +166,6 @@ The React app proxies API calls to Flask. Change in `frontend/package.json`:
 
 ## 🚦 Development
 
-### VS Code Tasks
-Use the built-in VS Code tasks:
-- **Start React Frontend**: Runs `npm start` in frontend directory
-- **Start Flask Backend**: Runs `python app.py`
-
 ### Debug Mode
 Both services run in debug mode by default:
 - Flask: Hot reloading enabled
@@ -192,33 +180,3 @@ Both services run in debug mode by default:
 - **Form Scoring**: Comprehensive form analysis with feedback
 - **Progress Tracking**: Save and track workout progress over time
 - **Multi-person**: Support for multiple people in frame
-
-### Technical Improvements
-- **Performance**: WebGL-based rendering for better performance
-- **Offline Mode**: Service worker for offline functionality
-- **Mobile App**: React Native mobile version
-- **3D Visualization**: Three.js integration for 3D pose visualization
-
-## 📊 Model Information
-
-- **Base Model**: YOLOv8 Pose Detection
-- **Input**: RGB images of any size
-- **Output**: 17 keypoints per person (COCO format)
-- **Keypoints**: Nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles
-- **Confidence Threshold**: 0.25 (configurable)
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly
-5. Submit a pull request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
----
-
-Made with ❤️ using React, Flask, and YOLOv8
