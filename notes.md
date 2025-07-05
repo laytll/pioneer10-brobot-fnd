@@ -1,0 +1,10 @@
+- try to do as much client side, seems to be doing that already
+- mjpeg couldb be a good solution, h264 could also be good. 
+- Need to understand how Axelera presents the video feed, only have the Aetina to host an API with a WS for the gstremer/inference stream output.     
+https://docs.ultralytics.com/guides/workouts-monitoring/#real-world-applications
+
+
+[x] ~~make bannner smaller, maybe grey out other options.~~
+[] compress image upload block
+[] correct annotations of the pose Estimation
+[] create a dataset of all pose states for testing (use online if needed)
