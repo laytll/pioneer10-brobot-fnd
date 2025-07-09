@@ -1,3 +1,5 @@
+For frontend-only setup, see [README.md](http://_vscodecontentref_/5)
+
 # Pose Estimation Application
 
 A modern web application for pose estimation and workout form analysis using YOLOv8 and React. This application processes images to extract human pose keypoints and provides detailed analysis including arm angle calculations for fitness monitoring.
@@ -6,7 +8,7 @@ A modern web application for pose estimation and workout form analysis using YOL
 
 1. **Manage the application**:
    ```bash
-   ./start.sh (automatically opens a browser at http://localhost:5001)
+   ./start.sh (automatically opens a browser at http://localhost:3000)
    ./stop.sh
    ```
 
@@ -98,7 +100,7 @@ npm start
 Processes an uploaded image and returns keypoints with annotated image.
 
 **Request:**
-- Form data with `file` field containing image
+- Form data with `image` field containing image
 
 **Response:**
 ```json
