@@ -5,6 +5,7 @@ https://docs.ultralytics.com/guides/workouts-monitoring/#real-world-applications
 
 
 [x] ~~make bannner smaller, maybe grey out other options.~~
-[] compress image upload block
-[] correct annotations of the pose Estimation
+[x] ~~compress image upload block~~
+[x] ~~correct annotations of the pose Estimation~~
 [] create a dataset of all pose states for testing (use online if needed)
+[] Improve live video detection of error states, currently mentions one arm moving
