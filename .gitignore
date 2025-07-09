@@ -1,0 +1,8 @@
+# AI models
+models
+
+# Python virtual environment
+.venv/
+
+# Node modules
+frontend/node_modules/
