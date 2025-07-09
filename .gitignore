@@ -9,4 +9,6 @@ __pycache__
 frontend/node_modules/
 
 # images
-shoulderPressImage/git rm -r --cached shoulderPressImage __pycache__
+shoulderPressImage/
+
+git-filter-repo
