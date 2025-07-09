@@ -1,8 +1,12 @@
 # AI models
 models
 
-# Python virtual environment
+# Python
 .venv/
+__pycache__
 
 # Node modules
 frontend/node_modules/
+
+# images
+shoulderPressImage/git rm -r --cached shoulderPressImage __pycache__
