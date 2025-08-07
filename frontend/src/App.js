@@ -1,32 +1,13 @@
 import React, { useState } from 'react';
-import ImageUpload from './components/ImageUpload';
 import KeypointAnalysis from './components/KeypointAnalysis';
 import Navigation from './components/Navigation';
 import VideoAnalysis from './components/VideoAnalysis';
 import './App.css';
 
 function App() {
-  const [activeTab, setActiveTab] = useState('image');
-  const [imageData, setImageData] = useState(null);
-  const [keypointsData, setKeypointsData] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [activeTab, setActiveTab] = useState('video');
   const [exerciseType, setExerciseType] = useState('shoulder_press');
 
-  const handleImageProcessed = (data, keypoints) => {
-    setImageData(data);
-    setKeypointsData(keypoints);
-    setError(null);
-  };
-
-  const handleError = (errorMessage) => {
-    setError(errorMessage);
-    setLoading(false);
-  };
-
-  const handleLoadingChange = (isLoading) => {
-    setLoading(isLoading);
-  };
 
   const exerciseOptions = [
     { value: 'shoulder_press', label: 'Shoulder Press' },
@@ -64,54 +45,6 @@ function App() {
         </header>
 
         <Navigation activeTab={activeTab} onTabChange={setActiveTab} />
-
-        {activeTab === 'image' && (
-          <div className="layout">
-            <div className="panel">
-              <h2>📁 Image Upload</h2>
-              <ImageUpload
-                onImageProcessed={handleImageProcessed}
-                onError={handleError}
-                onLoadingChange={handleLoadingChange}
-                loading={loading}
-              />
-              
-              {error && (
-                <div className="error">
-                  <strong>Error:</strong> {error}
-                </div>
-              )}
-
-              {imageData && (
-                <div className="image-container">
-                  <img
-                    src={`data:image/jpeg;base64,${imageData}`}
-                    alt="Processed with keypoints"
-                    className="processed-image"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="panel">
-              <h2>📊 Analysis Results</h2>
-              {loading && (
-                <div className="loading">
-                  <div className="loading-spinner">⏳</div>
-                  Processing image...
-                </div>
-              )}
-              
-              <KeypointAnalysis data={keypointsData} exerciseType={exerciseType} />
-              
-              {!keypointsData && !loading && !error && (
-                <div style={{ textAlign: 'center', color: '#6c757d', padding: '40px' }}>
-                  <p>Upload an image to see keypoint analysis</p>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
 
         {activeTab === 'video' && (
           <VideoAnalysis exerciseType={exerciseType} />

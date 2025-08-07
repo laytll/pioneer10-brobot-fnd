@@ -621,36 +621,7 @@ export function filterKeypoints(keypoints, names = []) {
   return { keypoints: filteredKeypoints, names: filteredNames };
 }
 
-/**
- * Generate CSV data from keypoints
- */
-export function generateCSV(keypoints, names, filename = 'unknown') {
-  if (!Array.isArray(keypoints) || keypoints.length === 0) {
-    return { full: 'filename\n' + filename, headers: 'filename', values: filename, dataOnly: filename };
-  }
 
-  let headers = ['filename'], values = [filename];
-  
-  for (let i = 0; i < keypoints.length; i++) {
-    const keypoint = keypoints[i];
-    if (!Array.isArray(keypoint) || keypoint.length < 3) continue;
-    
-    const [x, y, conf] = keypoint;
-    const name = names && names[i] ? names[i] : `kp_${i}`;
-    
-    headers.push(`${name}_x`, `${name}_y`, `${name}_conf`);
-    values.push(
-      (typeof x === 'number' ? x.toFixed(1) : '0.0'),
-      (typeof y === 'number' ? y.toFixed(1) : '0.0'),
-      (typeof conf === 'number' ? conf.toFixed(3) : '0.000')
-    );
-  }
-  
-  const csvHeaders = headers.join(',');
-  const csvValues = values.join(',');
-  
-  return { full: csvHeaders + '\n' + csvValues, headers: csvHeaders, values: csvValues, dataOnly: csvValues };
-}
 
 /**
  * Default keypoint names for YOLO pose model

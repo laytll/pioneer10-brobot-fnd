@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { Copy, Download, BarChart3, Target, Info } from 'lucide-react';
-import { calculateArmAngles, filterKeypoints, generateCSV } from '../utils/poseCalculations';
+import { BarChart3, Target, Info } from 'lucide-react';
+import { calculateArmAngles, filterKeypoints } from '../utils/poseCalculations';
 
 const KeypointAnalysis = ({ data, exerciseType = 'shoulder_press' }) => {
   const [activeTab, setActiveTab] = useState('angles');
@@ -56,39 +56,14 @@ const KeypointAnalysis = ({ data, exerciseType = 'shoulder_press' }) => {
     // Calculate arm angles with the selected exercise type
     const angleData = calculateArmAngles(keypoints, exerciseType);
     console.log('Calculated angles:', angleData);
-    
-    // Generate CSV data
-    const csvData = generateCSV(filtered.keypoints, filtered.names, data.filename || 'live_stream');
 
     return {
       keypoints: filtered.keypoints,
       names: filtered.names,
       angles: angleData,
-      csv: csvData,
       originalData: data
     };
   }, [data, exerciseType]);
-
-  const copyToClipboard = async (text) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      // Could add a toast notification here
-    } catch (err) {
-      console.error('Failed to copy to clipboard:', err);
-    }
-  };
-
-  const downloadCSV = (csvContent, filename = 'keypoints.csv') => {
-    const blob = new Blob([csvContent], { type: 'text/csv' });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(url);
-  };
 
   if (!processedData) {
     return (
@@ -395,34 +370,6 @@ const KeypointAnalysis = ({ data, exerciseType = 'shoulder_press' }) => {
     );
   };
 
-  const renderCSVData = () => {
-    const { csv } = processedData;
-
-    return (
-      <div className="csv-container">
-        <div style={{ marginBottom: '15px', display: 'flex', gap: '10px' }}>
-          <button
-            className="btn btn-secondary"
-            onClick={() => copyToClipboard(csv.dataOnly)}
-          >
-            <Copy size={16} />
-            Copy Data
-          </button>
-          <button
-            className="btn btn-success"
-            onClick={() => downloadCSV(csv.full, 'keypoints.csv')}
-          >
-            <Download size={16} />
-            Download CSV
-          </button>
-        </div>
-        <div className="csv-content">
-          {csv.full}
-        </div>
-      </div>
-    );
-  };
-
   return (
     <div className="keypoint-analysis">
       <div className="tabs">
@@ -440,19 +387,11 @@ const KeypointAnalysis = ({ data, exerciseType = 'shoulder_press' }) => {
           <Target size={16} />
           Keypoints
         </button>
-        <button
-          className={`tab ${activeTab === 'csv' ? 'active' : ''}`}
-          onClick={() => setActiveTab('csv')}
-        >
-          <Download size={16} />
-          CSV Export
-        </button>
       </div>
 
       <div className="tab-content">
         {activeTab === 'angles' && renderAngleAnalysis()}
         {activeTab === 'keypoints' && renderKeypointsTable()}
-        {activeTab === 'csv' && renderCSVData()}
       </div>
     </div>
   );

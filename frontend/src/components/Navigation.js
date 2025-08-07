@@ -2,7 +2,6 @@ import React from 'react';
 
 const Navigation = ({ activeTab, onTabChange }) => {
   const tabs = [
-    { id: 'image', label: '📁 Image Analysis', icon: '🖼️' },
     { id: 'video', label: '🎥 Live Video', icon: '📹' }
   ];
 

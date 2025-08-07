@@ -162,7 +162,7 @@ const VideoAnalysis = ({ exerciseType }) => {
               fontSize: '14px',
               border: '1px solid #c3e6cb'
             }}>
-              ✅ Connected to server | People detected: {serverStatus.people_detected} | Model: {serverStatus.model}
+              ✅ Connected to server | Model: {serverStatus.model}
               {keypointsData && keypointsData.detection_confidence && (
                 <span> | Detection confidence: {(keypointsData.detection_confidence * 100).toFixed(1)}%</span>
               )}
@@ -170,7 +170,7 @@ const VideoAnalysis = ({ exerciseType }) => {
           )}
           
           {/* Debug info when streaming */}
-          {isStreaming && keypointsData && (
+          {/* {isStreaming && keypointsData && (
             <div style={{
               backgroundColor: '#e2e3e5',
               color: '#383d41',
@@ -185,7 +185,7 @@ const VideoAnalysis = ({ exerciseType }) => {
               High confidence: {keypointsData.keypoints && keypointsData.keypoints.length > 0 ? 
                 keypointsData.keypoints[0].filter(kp => kp[2] > 0.8).length : 0}
             </div>
-          )}
+          )} */}
           
           <div className="video-controls" style={{ marginBottom: '16px' }}>
             <div style={{ display: 'flex', gap: '12px', marginBottom: '16px' }}>

@@ -1,14 +1,15 @@
-# AI models
-models
-
-# Python
-.venv/
-__pycache__
-
 # Node modules
 frontend/node_modules/
+frontend/build/
+frontend/dist/
 
-# images
-shoulderPressImage/
+# OS files
+.DS_Store
 
-git-filter-repo
+# IDE files
+.vscode/
+.idea/
+
+# Logs
+*.log
+npm-debug.log*
