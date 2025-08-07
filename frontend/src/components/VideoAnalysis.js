@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import KeypointAnalysis from './KeypointAnalysis';
 import API_CONFIG from '../config/api';
+import websocketService from '../services/websocketService';
 
 const VideoAnalysis = ({ exerciseType }) => {
   const videoRef = useRef(null);
@@ -8,9 +9,10 @@ const VideoAnalysis = ({ exerciseType }) => {
   const [keypointsData, setKeypointsData] = useState(null);
   const [error, setError] = useState(null);
   const [serverStatus, setServerStatus] = useState(null);
-  const [refreshRate, setRefreshRate] = useState(2);
-  const intervalRef = useRef(null);
+  const [connectionStatus, setConnectionStatus] = useState({ connected: false });
   const [lastUpdate, setLastUpdate] = useState(null);
+  const [streamMode, setStreamMode] = useState('combined'); // 'poses', 'video', 'combined'
+  const [frameData, setFrameData] = useState(null);
 
   const checkServerStatus = useCallback(async () => {
     try {
@@ -31,120 +33,237 @@ const VideoAnalysis = ({ exerciseType }) => {
     }
   }, []);
 
-  const fetchKeypoints = useCallback(async () => {
-    try {
-      // Fetch detailed data for the first person (person ID 0)
-      const personResponse = await fetch(`${API_CONFIG.BASE_URL}/api/keypoints/person/0`);
-      if (!personResponse.ok) {
-        throw new Error(`Person API returned ${personResponse.status}`);
-      }
-      
-      const personData = await personResponse.json();
-      console.log('Person data received:', personData);
-      
-      // Check if person data exists and has keypoints
-      if (personData && personData.keypoints) {
-        // Convert the API format to match what KeypointAnalysis expects
-        const convertedKeypoints = [];
-        const keypointNames = [
-          'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
-          'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
-          'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
-          'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
-        ];
-        
-        // Create an array with all 17 keypoints using actual confidence values
-        const keypointArray = new Array(17);
-        for (let i = 0; i < 17; i++) {
-          const keypointName = keypointNames[i];
-          if (personData.keypoints[keypointName]) {
-            const kp = personData.keypoints[keypointName];
-            keypointArray[i] = [
-              kp.x,
-              kp.y,
-              kp.confidence // Use actual confidence from API
-            ];
-          } else {
-            keypointArray[i] = [0, 0, 0]; // Not detected
-          }
-        }
-        
-        convertedKeypoints.push(keypointArray);
-        
-        const convertedData = {
-          success: true,
-          keypoints: convertedKeypoints,
-          keypoint_names: keypointNames,
-          people_detected: 1,
-          detection_confidence: personData.confidence,
-          bbox: personData.bbox,
-          timestamp: Date.now() / 1000 // Current timestamp
-        };
-        
-        console.log('Converted data for analysis:', convertedData);
-        setKeypointsData(convertedData);
-        setLastUpdate(new Date().toLocaleTimeString());
+  // WebSocket connection and subscription management
+  const connectWebSocket = useCallback(() => {
+    console.log('🔌 Connecting to WebSocket...');
+    
+    // Set up connection status listener
+    websocketService.on('connection_status', (status) => {
+      setConnectionStatus(status);
+      if (!status.connected) {
+        setError(`WebSocket disconnected: ${status.reason || 'Unknown reason'}`);
       } else {
-        // No people detected or no keypoints data
-        setKeypointsData({
-          success: true,
-          keypoints: [],
-          people_detected: 0,
-          timestamp: Date.now() / 1000
-        });
-        console.log('No people detected or no keypoints data');
+        setError(null);
       }
-      setError(null);
-    } catch (err) {
-      console.error('Error fetching keypoints:', err);
-      setError(`Error fetching pose data: ${err.message}`);
+    });
+
+    // Set up connection error listener  
+    websocketService.on('connection_error', (errorData) => {
+      setError(`WebSocket connection failed: ${errorData.error}`);
+    });
+
+    // Connect to WebSocket server
+    websocketService.connect();
+  }, []);
+
+  const handleCombinedData = useCallback((data) => {
+    console.log('📦 Received combined data:', data);
+    
+    // Update pose data
+    if (data.poses && data.poses.length > 0) {
+      const personData = data.poses[0]; // Get first person
+      
+      // Convert to the format expected by KeypointAnalysis
+      const convertedKeypoints = [];
+      const keypointNames = [
+        'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
+        'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
+        'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
+        'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
+      ];
+      
+      const keypointArray = new Array(17);
+      for (let i = 0; i < 17; i++) {
+        const keypointName = keypointNames[i];
+        if (personData.keypoints[keypointName]) {
+          const kp = personData.keypoints[keypointName];
+          keypointArray[i] = [kp.x, kp.y, kp.confidence];
+        } else {
+          keypointArray[i] = [0, 0, 0];
+        }
+      }
+      
+      convertedKeypoints.push(keypointArray);
+      
+      const convertedData = {
+        success: true,
+        keypoints: convertedKeypoints,
+        keypoint_names: keypointNames,
+        people_detected: data.people_detected,
+        detection_confidence: personData.confidence,
+        bbox: personData.bbox,
+        timestamp: data.timestamp
+      };
+      
+      setKeypointsData(convertedData);
+    } else {
+      // No people detected
+      setKeypointsData({
+        success: true,
+        keypoints: [],
+        people_detected: 0,
+        timestamp: data.timestamp
+      });
     }
+    
+    // Update video frame data
+    if (data.frame) {
+      setFrameData(`data:image/jpeg;base64,${data.frame}`);
+    }
+    
+    setLastUpdate(new Date().toLocaleTimeString());
+    setError(null);
+  }, []);
+
+  const handlePoseData = useCallback((data) => {
+    console.log('🤸 Received pose data:', data);
+    
+    if (data.poses && data.poses.length > 0) {
+      const personData = data.poses[0];
+      
+      // Convert pose data (same logic as combined)
+      const convertedKeypoints = [];
+      const keypointNames = [
+        'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
+        'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
+        'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
+        'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
+      ];
+      
+      const keypointArray = new Array(17);
+      for (let i = 0; i < 17; i++) {
+        const keypointName = keypointNames[i];
+        if (personData.keypoints[keypointName]) {
+          const kp = personData.keypoints[keypointName];
+          keypointArray[i] = [kp.x, kp.y, kp.confidence];
+        } else {
+          keypointArray[i] = [0, 0, 0];
+        }
+      }
+      
+      convertedKeypoints.push(keypointArray);
+      
+      const convertedData = {
+        success: true,
+        keypoints: convertedKeypoints,
+        keypoint_names: keypointNames,
+        people_detected: data.people_detected,
+        detection_confidence: personData.confidence,
+        bbox: personData.bbox,
+        timestamp: data.timestamp
+      };
+      
+      setKeypointsData(convertedData);
+    } else {
+      setKeypointsData({
+        success: true,
+        keypoints: [],
+        people_detected: 0,
+        timestamp: data.timestamp
+      });
+    }
+    
+    setLastUpdate(new Date().toLocaleTimeString());
+    setError(null);
+  }, []);
+
+  const handleVideoData = useCallback((data) => {
+    console.log('📹 Received video frame');
+    
+    if (data.frame) {
+      setFrameData(`data:image/jpeg;base64,${data.frame}`);
+    }
+    
+    setLastUpdate(new Date().toLocaleTimeString());
   }, []);
 
   const startStream = async () => {
+    console.log('🚀 Starting WebSocket stream...');
+    
+    // Check server status first
     const serverOk = await checkServerStatus();
-    if (!serverOk) return;
+    if (!serverOk) {
+      setError('Cannot connect to server - please check server status');
+      return;
+    }
+    
+    // Connect WebSocket if not already connected
+    if (!websocketService.isReady()) {
+      connectWebSocket();
+      
+      // Wait a bit for connection to establish
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      
+      if (!websocketService.isReady()) {
+        setError('Failed to establish WebSocket connection');
+        return;
+      }
+    }
+    
+    // Subscribe to the selected stream mode
+    console.log(`📡 Subscribing to ${streamMode} stream...`);
+    
+    if (streamMode === 'combined') {
+      websocketService.subscribeToCombined(handleCombinedData);
+    } else if (streamMode === 'poses') {
+      websocketService.subscribeToPoses(handlePoseData);
+    } else if (streamMode === 'video') {
+      websocketService.subscribeToVideo(handleVideoData);
+    }
     
     setIsStreaming(true);
     setError(null);
-    
-    fetchKeypoints();
-    const interval = refreshRate * 1000;
-    intervalRef.current = setInterval(fetchKeypoints, interval);
+    console.log('✅ WebSocket stream started successfully');
   };
 
   const stopStream = () => {
+    console.log('🛑 Stopping WebSocket stream...');
+    
     setIsStreaming(false);
     setKeypointsData(null);
+    setFrameData(null);
     setLastUpdate(null);
     
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-  };
-
-  const updateRefreshRate = (newRate) => {
-    setRefreshRate(newRate);
+    // Unsubscribe from WebSocket events
+    websocketService.unsubscribeAll();
     
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      const interval = newRate * 1000;
-      intervalRef.current = setInterval(fetchKeypoints, interval);
+    console.log('✅ WebSocket stream stopped');
+  };
+
+  const changeStreamMode = (newMode) => {
+    console.log(`🔄 Changing stream mode from ${streamMode} to ${newMode}`);
+    
+    if (isStreaming) {
+      // Unsubscribe from current mode
+      websocketService.unsubscribe(streamMode);
+      
+      // Subscribe to new mode
+      if (newMode === 'combined') {
+        websocketService.subscribeToCombined(handleCombinedData);
+      } else if (newMode === 'poses') {
+        websocketService.subscribeToPoses(handlePoseData);
+      } else if (newMode === 'video') {
+        websocketService.subscribeToVideo(handleVideoData);
+      }
     }
+    
+    setStreamMode(newMode);
   };
 
   useEffect(() => {
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
+    // Initialize WebSocket connection on component mount
+    connectWebSocket();
+    
+    // Check server status
     checkServerStatus();
-  }, [checkServerStatus]);
+    
+    return () => {
+      // Cleanup on component unmount
+      console.log('🧹 Cleaning up VideoAnalysis component...');
+      websocketService.unsubscribeAll();
+      websocketService.disconnect();
+    };
+  }, [connectWebSocket, checkServerStatus]);
 
   return (
     <div className="video-analysis">
@@ -152,6 +271,7 @@ const VideoAnalysis = ({ exerciseType }) => {
         <div className="panel">
           <h2>🎥 Live Video Stream</h2>
           
+          {/* Server Status */}
           {serverStatus && (
             <div style={{
               backgroundColor: '#d4edda',
@@ -162,30 +282,33 @@ const VideoAnalysis = ({ exerciseType }) => {
               fontSize: '14px',
               border: '1px solid #c3e6cb'
             }}>
-              ✅ Connected to server | Model: {serverStatus.model}
+              ✅ HTTP Server: {serverStatus.model} | People: {serverStatus.people_detected}
               {keypointsData && keypointsData.detection_confidence && (
-                <span> | Detection confidence: {(keypointsData.detection_confidence * 100).toFixed(1)}%</span>
+                <span> | Detection: {(keypointsData.detection_confidence * 100).toFixed(1)}%</span>
               )}
             </div>
           )}
-          
-          {/* Debug info when streaming */}
-          {/* {isStreaming && keypointsData && (
-            <div style={{
-              backgroundColor: '#e2e3e5',
-              color: '#383d41',
-              padding: '8px 12px',
-              borderRadius: '4px',
-              marginBottom: '16px',
-              fontSize: '12px',
-              border: '1px solid #d1d3d4'
-            }}>
-              🔍 Debug: Keypoints detected: {keypointsData.keypoints && keypointsData.keypoints.length > 0 ? 
-                keypointsData.keypoints[0].filter(kp => kp[2] > 0.5).length : 0} | 
-              High confidence: {keypointsData.keypoints && keypointsData.keypoints.length > 0 ? 
-                keypointsData.keypoints[0].filter(kp => kp[2] > 0.8).length : 0}
-            </div>
-          )} */}
+
+          {/* WebSocket Status */}
+          <div style={{
+            backgroundColor: connectionStatus.connected ? '#d4edda' : '#f8d7da',
+            color: connectionStatus.connected ? '#155724' : '#721c24',
+            padding: '8px 12px',
+            borderRadius: '4px',
+            marginBottom: '16px',
+            fontSize: '14px',
+            border: connectionStatus.connected ? '1px solid #c3e6cb' : '1px solid #f5c6cb'
+          }}>
+            {connectionStatus.connected ? '🟢 WebSocket Connected' : '🔴 WebSocket Disconnected'}
+            {connectionStatus.connected && (
+              <>
+                {serverStatus?.websocket_clients && (
+                  <span> | Clients: {serverStatus.websocket_clients.total}</span>
+                )}
+                <span> | Mode: {streamMode.toUpperCase()}</span>
+              </>
+            )}
+          </div>
           
           <div className="video-controls" style={{ marginBottom: '16px' }}>
             <div style={{ display: 'flex', gap: '12px', marginBottom: '16px' }}>
@@ -244,25 +367,65 @@ const VideoAnalysis = ({ exerciseType }) => {
               </button>
             </div>
 
-            {isStreaming && (
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold' }}>
-                  Pose Analysis Rate: Every {refreshRate} seconds
-                </label>
-                <input
-                  type="range"
-                  min="0.5"
-                  max="5"
-                  step="0.5"
-                  value={refreshRate}
-                  onChange={(e) => updateRefreshRate(parseFloat(e.target.value))}
-                  style={{ width: '200px' }}
-                />
-                <div style={{ fontSize: '12px', color: '#6c757d', marginTop: '4px' }}>
-                  Lower rates reduce server load • Last update: {lastUpdate || 'Never'}
-                </div>
+            {/* Stream Mode Selection */}
+            <div style={{ marginBottom: '16px' }}>
+              <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold' }}>
+                🎛️ Stream Mode: {streamMode.toUpperCase()}
+              </label>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  onClick={() => changeStreamMode('combined')}
+                  disabled={!connectionStatus.connected}
+                  style={{
+                    padding: '8px 16px',
+                    backgroundColor: streamMode === 'combined' ? '#007bff' : '#f8f9fa',
+                    color: streamMode === 'combined' ? 'white' : '#495057',
+                    border: '1px solid #dee2e6',
+                    borderRadius: '6px',
+                    cursor: connectionStatus.connected ? 'pointer' : 'not-allowed',
+                    fontSize: '14px'
+                  }}
+                >
+                  📦 Combined (Video + Poses)
+                </button>
+                <button
+                  onClick={() => changeStreamMode('poses')}
+                  disabled={!connectionStatus.connected}
+                  style={{
+                    padding: '8px 16px',
+                    backgroundColor: streamMode === 'poses' ? '#007bff' : '#f8f9fa',
+                    color: streamMode === 'poses' ? 'white' : '#495057',
+                    border: '1px solid #dee2e6',
+                    borderRadius: '6px',
+                    cursor: connectionStatus.connected ? 'pointer' : 'not-allowed',
+                    fontSize: '14px'
+                  }}
+                >
+                  🤸 Poses Only
+                </button>
+                <button
+                  onClick={() => changeStreamMode('video')}
+                  disabled={!connectionStatus.connected}
+                  style={{
+                    padding: '8px 16px',
+                    backgroundColor: streamMode === 'video' ? '#007bff' : '#f8f9fa',
+                    color: streamMode === 'video' ? 'white' : '#495057',
+                    border: '1px solid #dee2e6',
+                    borderRadius: '6px',
+                    cursor: connectionStatus.connected ? 'pointer' : 'not-allowed',
+                    fontSize: '14px'
+                  }}
+                >
+                  📹 Video Only
+                </button>
               </div>
-            )}
+              <div style={{ fontSize: '12px', color: '#666', marginTop: '8px' }}>
+                🚀 WebSocket Real-time (~30 FPS) • Last update: {lastUpdate || 'Never'}
+                {serverStatus?.websocket_clients && (
+                  <span> • Active clients: {serverStatus.websocket_clients.total}</span>
+                )}
+              </div>
+            </div>
           </div>
 
           {error && (
@@ -285,29 +448,68 @@ const VideoAnalysis = ({ exerciseType }) => {
             overflow: 'hidden',
             marginBottom: '16px'
           }}>
-            {isStreaming && serverStatus ? (
+            {isStreaming && connectionStatus.connected ? (
               <>
-                <img
-                  ref={videoRef}
-                  src={`${API_CONFIG.BASE_URL}/api/video/stream`}
-                  alt="Live video stream"
-                  style={{
-                    width: '100%',
-                    height: 'auto',
-                    maxHeight: '400px',
-                    objectFit: 'contain'
-                  }}
-                  onError={(e) => {
-                    console.error('Video stream error:', e);
-                    setError('Video stream connection lost. Please check server status.');
-                  }}
-                />
+                {/* Video display - prioritize WebSocket frames, fallback to MJPEG */}
+                {(streamMode === 'combined' || streamMode === 'video') && frameData ? (
+                  <img
+                    ref={videoRef}
+                    src={frameData}
+                    alt="WebSocket video stream"
+                    style={{
+                      width: '100%',
+                      height: 'auto',
+                      maxHeight: '400px',
+                      objectFit: 'contain'
+                    }}
+                    onError={(e) => {
+                      console.error('WebSocket video error:', e);
+                      setError('WebSocket video display error.');
+                    }}
+                  />
+                ) : streamMode === 'poses' ? (
+                  // Poses-only mode - show placeholder or use MJPEG stream
+                  <div style={{ 
+                    textAlign: 'center', 
+                    color: '#fff', 
+                    padding: '60px 20px',
+                    minHeight: '300px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}>
+                    <p style={{ fontSize: '18px', marginBottom: '10px' }}>
+                      🤸 Poses-Only Mode
+                    </p>
+                    <p style={{ fontSize: '14px', color: '#ccc' }}>
+                      Receiving pose data without video frames
+                    </p>
+                  </div>
+                ) : (
+                  // Fallback to MJPEG stream if WebSocket frames not available
+                  <img
+                    ref={videoRef}
+                    src={`${API_CONFIG.BASE_URL}/api/video/stream`}
+                    alt="MJPEG fallback stream"
+                    style={{
+                      width: '100%',
+                      height: 'auto',
+                      maxHeight: '400px',
+                      objectFit: 'contain'
+                    }}
+                    onError={(e) => {
+                      console.error('MJPEG fallback error:', e);
+                      setError('Video stream connection lost. Please check server status.');
+                    }}
+                  />
+                )}
                 
                 <div style={{
                   position: 'absolute',
                   top: '10px',
                   left: '10px',
-                  backgroundColor: 'rgba(220, 53, 69, 0.8)',
+                  backgroundColor: connectionStatus.connected ? 'rgba(34, 197, 94, 0.8)' : 'rgba(220, 53, 69, 0.8)',
                   color: 'white',
                   padding: '4px 8px',
                   borderRadius: '4px',
@@ -316,7 +518,7 @@ const VideoAnalysis = ({ exerciseType }) => {
                   alignItems: 'center',
                   gap: '4px'
                 }}>
-                  🔴 LIVE
+                  {connectionStatus.connected ? '🟢 WebSocket' : '🔴 MJPEG'} LIVE
                 </div>
 
                 <div style={{
@@ -329,7 +531,7 @@ const VideoAnalysis = ({ exerciseType }) => {
                   borderRadius: '4px',
                   fontSize: '12px'
                 }}>
-                  {API_CONFIG.BASE_URL.replace('http://', '')}
+                  {streamMode.toUpperCase()} | {API_CONFIG.BASE_URL.replace('http://', '')}
                 </div>
               </>
             ) : (
@@ -353,13 +555,22 @@ const VideoAnalysis = ({ exerciseType }) => {
                       Server: {API_CONFIG.BASE_URL}
                     </p>
                   </>
+                ) : !connectionStatus.connected ? (
+                  <>
+                    <p style={{ margin: '0 0 16px 0', fontSize: '18px' }}>
+                      🔌 WebSocket not connected
+                    </p>
+                    <p style={{ margin: 0, fontSize: '14px', color: '#999' }}>
+                      Check network connection and server status
+                    </p>
+                  </>
                 ) : (
                   <>
                     <p style={{ margin: '0 0 16px 0', fontSize: '18px' }}>
                       📹 Click "Start Live Stream" to begin
                     </p>
                     <p style={{ margin: 0, fontSize: '14px', color: '#999' }}>
-                      Real-time pose detection from server camera
+                      Real-time pose detection via WebSocket
                     </p>
                   </>
                 )}
