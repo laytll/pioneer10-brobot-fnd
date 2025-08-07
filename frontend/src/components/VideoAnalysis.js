@@ -33,59 +33,68 @@ const VideoAnalysis = ({ exerciseType }) => {
 
   const fetchKeypoints = useCallback(async () => {
     try {
-      const response = await fetch(`${API_CONFIG.BASE_URL}/api/keypoints/simple`);
-      if (response.ok) {
-        const data = await response.json();
-        
-        if (data.poses && data.poses.length > 0) {
-          const pose = data.poses[0];
-          
-          const convertedKeypoints = [];
-          const keypointNames = [
-            'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
-            'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
-            'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
-            'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
-          ];
-          
-          const keypointArray = new Array(17);
-          for (let i = 0; i < 17; i++) {
-            const keypointName = keypointNames[i];
-            if (pose.keypoints[keypointName]) {
-              keypointArray[i] = [
-                pose.keypoints[keypointName].x,
-                pose.keypoints[keypointName].y,
-                1.0
-              ];
-            } else {
-              keypointArray[i] = [0, 0, 0];
-            }
-          }
-          
-          convertedKeypoints.push(keypointArray);
-          
-          const convertedData = {
-            success: true,
-            keypoints: convertedKeypoints,
-            keypoint_names: keypointNames,
-            people_detected: data.people_detected,
-            timestamp: data.timestamp
-          };
-          
-          setKeypointsData(convertedData);
-          setLastUpdate(new Date().toLocaleTimeString());
-        } else {
-          setKeypointsData({
-            success: true,
-            keypoints: [],
-            people_detected: 0,
-            timestamp: data.timestamp
-          });
-        }
-        setError(null);
-      } else {
-        throw new Error(`Keypoints API returned ${response.status}`);
+      // Fetch detailed data for the first person (person ID 0)
+      const personResponse = await fetch(`${API_CONFIG.BASE_URL}/api/keypoints/person/0`);
+      if (!personResponse.ok) {
+        throw new Error(`Person API returned ${personResponse.status}`);
       }
+      
+      const personData = await personResponse.json();
+      console.log('Person data received:', personData);
+      
+      // Check if person data exists and has keypoints
+      if (personData && personData.keypoints) {
+        // Convert the API format to match what KeypointAnalysis expects
+        const convertedKeypoints = [];
+        const keypointNames = [
+          'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
+          'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
+          'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
+          'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
+        ];
+        
+        // Create an array with all 17 keypoints using actual confidence values
+        const keypointArray = new Array(17);
+        for (let i = 0; i < 17; i++) {
+          const keypointName = keypointNames[i];
+          if (personData.keypoints[keypointName]) {
+            const kp = personData.keypoints[keypointName];
+            keypointArray[i] = [
+              kp.x,
+              kp.y,
+              kp.confidence // Use actual confidence from API
+            ];
+          } else {
+            keypointArray[i] = [0, 0, 0]; // Not detected
+          }
+        }
+        
+        convertedKeypoints.push(keypointArray);
+        
+        const convertedData = {
+          success: true,
+          keypoints: convertedKeypoints,
+          keypoint_names: keypointNames,
+          people_detected: 1,
+          detection_confidence: personData.confidence,
+          bbox: personData.bbox,
+          timestamp: Date.now() / 1000 // Current timestamp
+        };
+        
+        console.log('Converted data for analysis:', convertedData);
+        setKeypointsData(convertedData);
+        setLastUpdate(new Date().toLocaleTimeString());
+      } else {
+        // No people detected or no keypoints data
+        setKeypointsData({
+          success: true,
+          keypoints: [],
+          people_detected: 0,
+          timestamp: Date.now() / 1000
+        });
+        console.log('No people detected or no keypoints data');
+      }
+      setError(null);
     } catch (err) {
       console.error('Error fetching keypoints:', err);
       setError(`Error fetching pose data: ${err.message}`);
@@ -154,6 +163,27 @@ const VideoAnalysis = ({ exerciseType }) => {
               border: '1px solid #c3e6cb'
             }}>
               ✅ Connected to server | People detected: {serverStatus.people_detected} | Model: {serverStatus.model}
+              {keypointsData && keypointsData.detection_confidence && (
+                <span> | Detection confidence: {(keypointsData.detection_confidence * 100).toFixed(1)}%</span>
+              )}
+            </div>
+          )}
+          
+          {/* Debug info when streaming */}
+          {isStreaming && keypointsData && (
+            <div style={{
+              backgroundColor: '#e2e3e5',
+              color: '#383d41',
+              padding: '8px 12px',
+              borderRadius: '4px',
+              marginBottom: '16px',
+              fontSize: '12px',
+              border: '1px solid #d1d3d4'
+            }}>
+              🔍 Debug: Keypoints detected: {keypointsData.keypoints && keypointsData.keypoints.length > 0 ? 
+                keypointsData.keypoints[0].filter(kp => kp[2] > 0.5).length : 0} | 
+              High confidence: {keypointsData.keypoints && keypointsData.keypoints.length > 0 ? 
+                keypointsData.keypoints[0].filter(kp => kp[2] > 0.8).length : 0}
             </div>
           )}
           

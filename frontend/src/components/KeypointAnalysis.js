@@ -7,40 +7,58 @@ const KeypointAnalysis = ({ data, exerciseType = 'shoulder_press' }) => {
 
   // Process the keypoints data
   const processedData = useMemo(() => {
+    console.log('KeypointAnalysis received data:', data);
+    
     if (!data || !data.keypoints || data.keypoints.length === 0) {
+      console.log('No keypoints data available');
       return null;
     }
 
     // Handle the keypoints data structure
-    // Backend returns keypoints as a flat array for the best person
     let keypoints = data.keypoints;
     
-    // If keypoints is empty or not an array, try to use the first person from all_people
-    if (!Array.isArray(keypoints) || keypoints.length === 0) {
-      if (data.all_people && Array.isArray(data.all_people) && data.all_people.length > 0) {
-        keypoints = data.all_people[0];
+    // For live video stream, keypoints is already an array of [x, y, confidence] arrays
+    if (Array.isArray(keypoints) && keypoints.length > 0 && Array.isArray(keypoints[0])) {
+      // If keypoints[0] is an array, it means we have the expected format: [[x,y,c], [x,y,c], ...]
+      if (keypoints[0].length === 3) {
+        // This is already in the correct format for a single person
+        console.log('Using keypoints directly (live stream format)');
       } else {
-        console.error('No valid keypoints found in data');
-        return null;
+        // This might be the old format where keypoints is an array of people
+        console.log('Converting from multi-person format');
+        keypoints = keypoints[0]; // Take first person
       }
+    } else {
+      console.log('Unexpected keypoints format:', keypoints);
+      return null;
     }
     
-    const keypointNames = data.keypoint_names || [];
+    const keypointNames = data.keypoint_names || [
+      'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
+      'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
+      'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
+      'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
+    ];
 
     // Validate keypoints structure
-    if (!Array.isArray(keypoints)) {
-      console.error('Keypoints is not an array:', keypoints);
+    if (!Array.isArray(keypoints) || keypoints.length === 0) {
+      console.error('Invalid keypoints structure:', keypoints);
       return null;
     }
 
+    console.log('Processing keypoints:', keypoints.length, 'points');
+    console.log('Sample keypoint:', keypoints[0]);
+
     // Filter keypoints (remove hip and leg keypoints)
     const filtered = filterKeypoints(keypoints, keypointNames);
+    console.log('Filtered keypoints:', filtered.keypoints.length, 'points');
     
     // Calculate arm angles with the selected exercise type
     const angleData = calculateArmAngles(keypoints, exerciseType);
+    console.log('Calculated angles:', angleData);
     
     // Generate CSV data
-    const csvData = generateCSV(filtered.keypoints, filtered.names, data.filename || 'uploaded_image');
+    const csvData = generateCSV(filtered.keypoints, filtered.names, data.filename || 'live_stream');
 
     return {
       keypoints: filtered.keypoints,
@@ -83,17 +101,23 @@ const KeypointAnalysis = ({ data, exerciseType = 'shoulder_press' }) => {
   const renderAngleAnalysis = () => {
     const { angles } = processedData;
     
+    console.log('Rendering angle analysis with:', angles);
+    
     if (!angles || (angles.leftArm === null && angles.rightArm === null)) {
       return (
         <div style={{ textAlign: 'center', color: '#6c757d', padding: '20px' }}>
           <Info size={24} />
           <p>No arm angles could be calculated. Make sure arms are clearly visible.</p>
+          <div style={{ fontSize: '12px', marginTop: '10px', color: '#999' }}>
+            Debug: angles = {JSON.stringify(angles, null, 2)}
+          </div>
         </div>
       );
     }
 
     // Use the new form assessment data if available
     const { formAssessment } = angles;
+    console.log('Form assessment:', formAssessment);
     
     return (
       <div className="angle-analysis">
@@ -133,6 +157,46 @@ const KeypointAnalysis = ({ data, exerciseType = 'shoulder_press' }) => {
         {/* Range of Motion and Symmetry Analysis */}
         {angles.rangeOfMotion && (
           <div className="range-of-motion-row" style={{ display: 'flex', gap: '20px', marginBottom: '20px', justifyContent: 'center' }}>
+            {/* Left Arm Card */}
+            {angles.leftArm !== null && (
+              <div className="angle-card" style={{
+                flex: 1,
+                minWidth: 120,
+                backgroundColor: '#f8f9fa',
+                border: '1px solid #dee2e6',
+                borderRadius: '8px',
+                padding: '12px',
+                textAlign: 'center'
+              }}>
+                <div style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: '4px' }}>
+                  LEFT ARM
+                </div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#007bff' }}>
+                  {angles.leftArm.toFixed(1)}°
+                </div>
+              </div>
+            )}
+            
+            {/* Right Arm Card */}
+            {angles.rightArm !== null && (
+              <div className="angle-card" style={{
+                flex: 1,
+                minWidth: 120,
+                backgroundColor: '#f8f9fa',
+                border: '1px solid #dee2e6',
+                borderRadius: '8px',
+                padding: '12px',
+                textAlign: 'center'
+              }}>
+                <div style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: '4px' }}>
+                  RIGHT ARM
+                </div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#007bff' }}>
+                  {angles.rightArm.toFixed(1)}°
+                </div>
+              </div>
+            )}
+
             {/* Overall Phase Card */}
             <div className="overall-phase" style={{
               flex: 1,
@@ -211,6 +275,19 @@ const KeypointAnalysis = ({ data, exerciseType = 'shoulder_press' }) => {
                 <li>Press up to ~160-180° (arms nearly straight)</li>
                 <li>Keep movements controlled and symmetric</li>
                 <li>Maintain core stability throughout</li>
+              </ul>
+            </div>
+          )}
+          {formAssessment && formAssessment.exerciseType === 'single_arm_press' && (
+            <div className="guidance-content">
+              <p><strong>💪 Single Arm Press Form Tips:</strong></p>
+              <ul style={{ marginLeft: '20px' }}>
+                <li>Start with working arm at ~90° (bottom position)</li>
+                <li>Press up to ~160-180° (arm nearly straight)</li>
+                <li>Keep non-working arm relaxed or at side</li>
+                <li>Engage core to prevent leaning</li>
+                <li>Focus on controlled movement with working arm</li>
+                <li>Asymmetry is expected and normal for this exercise</li>
               </ul>
             </div>
           )}
