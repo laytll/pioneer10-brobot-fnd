@@ -14,17 +14,6 @@
 			"group": "build",
 			"isBackground": true,
 			"problemMatcher": []
-		},
-		{
-			"label": "Start Flask Backend",
-			"type": "shell",
-			"command": "python",
-			"args": [
-				"app.py"
-			],
-			"group": "build",
-			"isBackground": true,
-			"problemMatcher": []
 		}
 	]
 }
