@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { Upload, Image, FileImage } from 'lucide-react';
+import { Upload, Image } from 'lucide-react';
 import axios from 'axios';
 
 const ImageUpload = ({ onImageProcessed, onError, onLoadingChange, loading }) => {
@@ -58,14 +58,6 @@ const ImageUpload = ({ onImageProcessed, onError, onLoadingChange, loading }) =>
     },
     multiple: false
   });
-
-  const handleFileSelect = (event) => {
-    const file = event.target.files[0];
-    if (file) {
-      setSelectedFile(file);
-      processImage(file);
-    }
-  };
 
   return (
     <div className="upload-section" style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-start', gap: '32px', justifyContent: 'center' }}>

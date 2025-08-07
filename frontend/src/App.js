@@ -30,6 +30,7 @@ function App() {
 
   const exerciseOptions = [
     { value: 'shoulder_press', label: 'Shoulder Press' },
+    { value: 'single_arm_press', label: 'Single Arm Press' },
     { value: 'bicep_curl', label: 'Bicep Curl' },
     { value: 'overhead_press', label: 'Overhead Press' },
     { value: 'lateral_raise', label: 'Lateral Raise' }
