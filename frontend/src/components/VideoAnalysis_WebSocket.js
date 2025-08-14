@@ -1,5 +1,8 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import KeypointAnalysis from './KeypointAnalysis';
+import useRepCounter from '../hooks/useRepCounter';
+import RepCounter from './RepCounter';
+import DebugOverlay from './DebugOverlay';
 import API_CONFIG from '../config/api';
 import websocketService from '../services/websocketService';
 
@@ -13,6 +16,7 @@ const VideoAnalysis = ({ exerciseType }) => {
   const [lastUpdate, setLastUpdate] = useState(null);
   const [streamMode, setStreamMode] = useState('combined'); // 'poses', 'video', 'combined'
   const [frameData, setFrameData] = useState(null);
+  const [latestPhase, setLatestPhase] = useState(null);
 
   const checkServerStatus = useCallback(async () => {
     try {
@@ -26,7 +30,7 @@ const VideoAnalysis = ({ exerciseType }) => {
         throw new Error(`Server returned ${response.status}`);
       }
     } catch (err) {
-      console.error('Error checking server status:', err);
+  console.error('Error checking server status:', err);
       setError(`Cannot connect to server at ${API_CONFIG.BASE_URL}: ${err.message}`);
       setServerStatus(null);
       return false;
@@ -35,8 +39,7 @@ const VideoAnalysis = ({ exerciseType }) => {
 
   // WebSocket connection and subscription management
   const connectWebSocket = useCallback(() => {
-    console.log('🔌 Connecting to WebSocket...');
-    
+  // establish websocket listeners
     // Set up connection status listener
     websocketService.on('connection_status', (status) => {
       setConnectionStatus(status);
@@ -57,8 +60,7 @@ const VideoAnalysis = ({ exerciseType }) => {
   }, []);
 
   const handleCombinedData = useCallback((data) => {
-    console.log('📦 Received combined data:', data);
-    
+  // received combined stream data
     // Update pose data
     if (data.poses && data.poses.length > 0) {
       const personData = data.poses[0]; // Get first person
@@ -111,13 +113,12 @@ const VideoAnalysis = ({ exerciseType }) => {
       setFrameData(`data:image/jpeg;base64,${data.frame}`);
     }
     
-    setLastUpdate(new Date().toLocaleTimeString());
-    setError(null);
+  setLastUpdate(new Date().toLocaleTimeString());
+  setError(null);
   }, []);
 
   const handlePoseData = useCallback((data) => {
-    console.log('🤸 Received pose data:', data);
-    
+  // received pose-only data
     if (data.poses && data.poses.length > 0) {
       const personData = data.poses[0];
       
@@ -168,8 +169,7 @@ const VideoAnalysis = ({ exerciseType }) => {
   }, []);
 
   const handleVideoData = useCallback((data) => {
-    console.log('📹 Received video frame');
-    
+  // received video frame
     if (data.frame) {
       setFrameData(`data:image/jpeg;base64,${data.frame}`);
     }
@@ -178,8 +178,7 @@ const VideoAnalysis = ({ exerciseType }) => {
   }, []);
 
   const startStream = async () => {
-    console.log('🚀 Starting WebSocket stream...');
-    
+  // start websocket stream
     // Check server status first
     const serverOk = await checkServerStatus();
     if (!serverOk) {
@@ -201,7 +200,7 @@ const VideoAnalysis = ({ exerciseType }) => {
     }
     
     // Subscribe to the selected stream mode
-    console.log(`📡 Subscribing to ${streamMode} stream...`);
+  // subscribe to selected stream mode
     
     if (streamMode === 'combined') {
       websocketService.subscribeToCombined(handleCombinedData);
@@ -211,14 +210,12 @@ const VideoAnalysis = ({ exerciseType }) => {
       websocketService.subscribeToVideo(handleVideoData);
     }
     
-    setIsStreaming(true);
-    setError(null);
-    console.log('✅ WebSocket stream started successfully');
+  setIsStreaming(true);
+  setError(null);
   };
 
   const stopStream = () => {
-    console.log('🛑 Stopping WebSocket stream...');
-    
+  // stop websocket stream
     setIsStreaming(false);
     setKeypointsData(null);
     setFrameData(null);
@@ -227,12 +224,10 @@ const VideoAnalysis = ({ exerciseType }) => {
     // Unsubscribe from WebSocket events
     websocketService.unsubscribeAll();
     
-    console.log('✅ WebSocket stream stopped');
   };
 
   const changeStreamMode = (newMode) => {
-    console.log(`🔄 Changing stream mode from ${streamMode} to ${newMode}`);
-    
+  // change stream mode
     if (isStreaming) {
       // Unsubscribe from current mode
       websocketService.unsubscribe(streamMode);
@@ -247,7 +242,7 @@ const VideoAnalysis = ({ exerciseType }) => {
       }
     }
     
-    setStreamMode(newMode);
+  setStreamMode(newMode);
   };
 
   useEffect(() => {
@@ -258,12 +253,19 @@ const VideoAnalysis = ({ exerciseType }) => {
     checkServerStatus();
     
     return () => {
-      // Cleanup on component unmount
-      console.log('🧹 Cleaning up VideoAnalysis component...');
+    // Cleanup on component unmount
       websocketService.unsubscribeAll();
       websocketService.disconnect();
     };
   }, [connectWebSocket, checkServerStatus]);
+
+  // Rep counter controller lifted to top-level so it can be rendered persistently
+  const repController = useRepCounter({ initialTarget: 10 });
+
+  // callback used by KeypointAnalysis to publish phase updates for the overlay
+  const onPhaseComputed = React.useCallback((phase) => {
+    setLatestPhase(phase);
+  }, [setLatestPhase]);
 
   return (
     <div className="video-analysis">
@@ -579,11 +581,19 @@ const VideoAnalysis = ({ exerciseType }) => {
           </div>
         </div>
 
-        <div className="panel">
+        <div className="panel" style={{ position: 'relative' }}>
           <h2>📊 Live Analysis Results</h2>
-          
+
+          <div style={{ position: 'absolute', top: 12, right: 12 }}>
+            <div style={{ width: 220 }}>
+              <div style={{ position: 'sticky', top: 12 }}>
+                <RepCounter controller={repController} />
+              </div>
+            </div>
+          </div>
+
           {keypointsData ? (
-            <KeypointAnalysis data={keypointsData} exerciseType={exerciseType} />
+            <KeypointAnalysis data={keypointsData} exerciseType={exerciseType} repController={repController} onPhaseComputed={onPhaseComputed} />
           ) : (
             <div style={{ 
               textAlign: 'center', 
@@ -599,6 +609,7 @@ const VideoAnalysis = ({ exerciseType }) => {
             </div>
           )}
         </div>
+  <DebugOverlay phase={latestPhase} count={repController.count} />
       </div>
     </div>
   );

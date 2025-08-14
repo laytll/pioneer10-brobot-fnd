@@ -694,6 +694,7 @@ function generateRangeOfMotionRecommendations(leftClass, rightClass, asymmetry) 
     return recommendations;
   }
 
+  
   if (leftClass.phase === 'too_small' || rightClass.phase === 'too_small') {
     recommendations.push('📈 Increase range of motion for better muscle activation');
     recommendations.push('💪 Focus on full extension while maintaining control');
@@ -719,4 +720,20 @@ function generateRangeOfMotionRecommendations(leftClass, rightClass, asymmetry) 
   }
 
   return recommendations;
+}
+
+/**
+ * Get unified range-of-motion phase from raw keypoints.
+ * Returns a phase string such as 'at_up_rep', 'at_low_rep', 'in_motion', 'too_small', 'hyperextended', 'no_data', or 'unknown'.
+ * This is a thin helper around calculateArmAngles + classifyBilateralRangeOfMotion to make wiring a rep-counter easier.
+ */
+export function getRangePhaseFromKeypoints(keypoints, exerciseType = 'shoulder_press') {
+  if (!isValidKeypoints(keypoints)) return 'no_data';
+  try {
+    const armResult = calculateArmAngles(keypoints, exerciseType);
+    if (!armResult || !armResult.rangeOfMotion || !armResult.rangeOfMotion.overall) return 'unknown';
+    return armResult.rangeOfMotion.overall.phase || 'unknown';
+  } catch (err) {
+    return 'unknown';
+  }
 }
