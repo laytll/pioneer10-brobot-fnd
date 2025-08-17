@@ -140,28 +140,36 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
         <strong>Angle Analysis</strong>
       </div>
 
-      {noArms && (
-        <div style={{ backgroundColor: '#fff3cd', color: '#856404', padding: '8px 12px', borderRadius: 6, marginBottom: 12, border: '1px solid #ffeeba' }}>
-          ⚠️ No arms visible — analysis shown with best-effort defaults.
-        </div>
-      )}
+  {/* Keep layout stable: integrate state messaging inside cards instead of a separate banner */}
 
       <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 240px', minWidth: 240 }}>
-          {formAssessment && (
-            <div style={{ marginBottom: 16 }}>
-              <h4>Overall Form Score</h4>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{ width: 80, height: 80, borderRadius: 40, border: `4px solid ${formAssessment.overallScore >= 80 ? '#4CAF50' : formAssessment.overallScore >= 60 ? '#FF9800' : '#F44336'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
-                  {formAssessment.overallScore}
+          {/* Always show score card to avoid jolt when data appears/disappears */}
+          <div style={{ marginBottom: 16 }}>
+            <h4>Overall Form Score</h4>
+            {(() => {
+              const hasForm = !!formAssessment;
+              const score = hasForm && typeof formAssessment.overallScore === 'number' ? formAssessment.overallScore : '—';
+              const borderColor = hasForm
+                ? (formAssessment.overallScore >= 80 ? '#4CAF50' : formAssessment.overallScore >= 60 ? '#FF9800' : '#F44336')
+                : '#ced4da';
+              const title = ((formAssessment?.exerciseType || exerciseType || '')).replace('_', ' ').toUpperCase();
+              const subtitle = noArms
+                ? '⚠️ No arms visible — showing defaults'
+                : (hasForm && formAssessment.hasCriticalIssue ? '⚠️ Critical issue detected' : 'Form assessment available');
+              return (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ width: 80, height: 80, borderRadius: 40, border: `4px solid ${borderColor}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
+                    {score}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>{title}</div>
+                    <div style={{ color: '#666', marginTop: 6 }}>{subtitle}</div>
+                  </div>
                 </div>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 700 }}>{(formAssessment.exerciseType || '').replace('_', ' ').toUpperCase()}</div>
-                  <div style={{ color: '#666', marginTop: 6 }}>{formAssessment.hasCriticalIssue ? '⚠️ Critical issue detected' : 'Form assessment available'}</div>
-                </div>
-              </div>
-            </div>
-          )}
+              );
+            })()}
+          </div>
 
           <div style={{ backgroundColor: '#f8f9fa', padding: 12, borderRadius: 8, border: '1px solid #e9ecef' }}>
             <h4 style={{ marginTop: 0 }}>Range of Motion</h4>

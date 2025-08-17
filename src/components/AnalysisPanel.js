@@ -84,7 +84,7 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
   }, [isStreaming, handlePoseDataThrottled]);
   return (
     <div className="panel">
-      <h2>📊 Live Analysis Results</h2>
+      <h2>Brobot 🤖 AI Gym Buddy 💪</h2>
       {localData ? (
         <KeypointAnalysis data={localData} exerciseType={exerciseType} onMetricsComputed={onMetrics} />
       ) : (
