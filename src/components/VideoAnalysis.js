@@ -148,7 +148,9 @@ const VideoAnalysis = ({ exerciseType }) => {
     console.log(`📡 Subscribing to ${streamMode} stream...`);
     websocketService.unsubscribeAll();
     if (streamMode === 'combined') {
-      websocketService.subscribeToCombined(handleCombinedData);
+      // Fallback: treat combined as both video + poses to guarantee updates
+      websocketService.subscribeToPoses(handlePoseData);
+      websocketService.subscribeToVideo(handleVideoData);
     } else if (streamMode === 'poses') {
       websocketService.subscribeToPoses(handlePoseData);
     } else if (streamMode === 'video') {
@@ -182,7 +184,8 @@ const VideoAnalysis = ({ exerciseType }) => {
       websocketService.unsubscribeAll();
       // Subscribe to new mode
       if (newMode === 'combined') {
-        websocketService.subscribeToCombined(handleCombinedData);
+        websocketService.subscribeToPoses(handlePoseData);
+        websocketService.subscribeToVideo(handleVideoData);
       } else if (newMode === 'poses') {
         websocketService.subscribeToPoses(handlePoseData);
       } else if (newMode === 'video') {
