@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import VideoAnalysis from './components/VideoAnalysis';
+import BrobotDashboard from './components/BrobotDashboard';
 import './App.css';
 
 function App() {
@@ -16,7 +16,7 @@ function App() {
 
   return (
     <div className="App" style={{ height: '100vh', width: '100vw', overflow: 'hidden' }}>
-      <VideoAnalysis exerciseType={exerciseType} />
+  <BrobotDashboard exerciseType={exerciseType} />
     </div>
   );
 }
