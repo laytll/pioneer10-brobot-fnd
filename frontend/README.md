@@ -2,6 +2,17 @@
 
 A modern React application for pose estimation keypoint extraction and analysis. This frontend connects to a Flask backend running the YOLOv8 pose model.
 
+React SPA with a single entry point (src/index.js) mounting App (src/App.js).
+UI components under src/components, a custom counting hook in src/hooks, utility math in src/utils, and a WebSocket abstraction in src/services. API endpoints/config live in src/config.
+Likely Create React App (judging by structure), but confirm via package.json.
+
+
+Video source (camera/file) -> keypoints (either locally in VideoAnalysis or from server via websocketService in VideoAnalysis_WebSocket)
+keypoints -> utils/poseCalculations -> phase string
+phase -> useRepCounter.onPhase -> count state
+count/target -> RepCounter UI
+Optional DebugOverlay shows current phase/count for on-screen debugging
+
 ## Features
 
 - 🖼️ **Image Upload**: Drag & drop or file selection for image upload

@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import KeypointAnalysis from './components/KeypointAnalysis';
 import VideoAnalysis from './components/VideoAnalysis';
 import './App.css';
 
