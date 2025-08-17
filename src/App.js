@@ -3,7 +3,6 @@ import VideoAnalysis from './components/VideoAnalysis';
 import './App.css';
 
 function App() {
-  const [activeTab, setActiveTab] = useState('video');
   const [exerciseType, setExerciseType] = useState('shoulder_press');
 
 
@@ -42,9 +41,7 @@ function App() {
           </div>
         </header>
 
-        {activeTab === 'video' && (
-          <VideoAnalysis exerciseType={exerciseType} />
-        )}
+  <VideoAnalysis exerciseType={exerciseType} />
       </div>
     </div>
   );
