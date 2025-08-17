@@ -4,18 +4,19 @@
   box-sizing: border-box;
 }
 
+body, html, #root {
+  height: 100%;
+  width: 100%;
+}
+
 body {
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
   line-height: 1.6;
   color: #333;
-  background: #f8f9fa;
+  background: #000;
 }
 
-.container {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 20px;
-}
+/* Remove centered container constraints for full-bleed layout */
 
 .main-header {
   text-align: center;

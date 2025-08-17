@@ -1,54 +1,8 @@
 .App {
-  min-height: 100vh;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-}
-
-.container {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 20px;
-  min-height: 100vh;
-}
-
-.main-header {
-  text-align: center;
-  margin-bottom: 30px;
-  padding: 30px;
-  background: rgba(255, 255, 255, 0.95);
-  border-radius: 20px;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.1);
-  backdrop-filter: blur(10px);
-}
-
-.main-header h1 {
-  color: #2c3e50;
-  font-size: 3rem;
-  margin-bottom: 15px;
-  font-weight: 700;
-  text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
-}
-
-.main-header p {
-  color: #6c757d;
-  font-size: 1.2rem;
-  font-weight: 300;
-}
-
-.layout {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 30px;
-  margin-top: 20px;
-}
-
-@media (max-width: 1024px) {
-  .layout {
-    grid-template-columns: 1fr;
-  }
-  
-  .main-header h1 {
-    font-size: 2.5rem;
-  }
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  background: #000; /* neutral backdrop behind video */
 }
 
 .panel {
@@ -375,13 +329,6 @@
 .nav-tab.active {
   transform: translateY(-1px);
   box-shadow: 0 6px 20px rgba(0,123,255,0.3);
-}
-
-/* Video analysis styles */
-.video-analysis .layout {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 30px;
 }
 
 .video-container {

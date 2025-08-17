@@ -15,34 +15,8 @@ function App() {
   ];
 
   return (
-    <div className="App">
-      <div className="container">
-        <header className="main-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
-            <h1>Brobot 🤖 Pose Estimation Lab 🏋️ </h1>
-            <p>Upload an image or use live video to extract keypoints and analyze workout form</p>
-          </div>
-          <div className="exercise-selector" style={{ minWidth: 220, marginLeft: 32, display: 'flex', flexDirection: 'column' }}>
-            <label htmlFor="exercise-select" style={{ marginBottom: 8 }}>
-              <strong>Select Exercise Type:</strong>
-            </label>
-            <select 
-              id="exercise-select"
-              value={exerciseType} 
-              onChange={(e) => setExerciseType(e.target.value)}
-              className="exercise-select"
-            >
-              {exerciseOptions.map(option => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </header>
-
-  <VideoAnalysis exerciseType={exerciseType} />
-      </div>
+    <div className="App" style={{ height: '100vh', width: '100vw', overflow: 'hidden' }}>
+      <VideoAnalysis exerciseType={exerciseType} />
     </div>
   );
 }

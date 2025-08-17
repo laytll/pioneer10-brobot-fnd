@@ -31,7 +31,7 @@ function throttleLatest(fn, intervalMs) {
   };
 }
 
-const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStreaming }) {
+const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStreaming, onMetrics }) {
   const [localData, setLocalData] = useState(null);
 
   const keypointNames = [
@@ -78,18 +78,18 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
   );
 
   useEffect(() => {
-    if (isStreaming && websocketService.isReady()) {
+    const ready = isStreaming && websocketService.isReady();
+    if (ready) {
       websocketService.subscribeToPoses(handlePoseDataThrottled);
       return () => websocketService.unsubscribe('poses');
     }
-    websocketService.unsubscribe('poses');
-    return undefined;
+    return () => websocketService.unsubscribe('poses');
   }, [isStreaming, handlePoseDataThrottled]);
   return (
     <div className="panel">
       <h2>📊 Live Analysis Results</h2>
       {localData ? (
-        <KeypointAnalysis data={localData} exerciseType={exerciseType} />
+        <KeypointAnalysis data={localData} exerciseType={exerciseType} onMetricsComputed={onMetrics} />
       ) : (
         <div style={{ textAlign: 'center', color: '#6c757d', padding: '40px' }}>
           <p>Start the live stream to see pose analysis</p>

@@ -9,18 +9,68 @@ export default function RepCounter({ initialTarget = 10, className = '', control
   const { count, target, incrementTarget, decrementTarget, reset } = ctrl;
 
   return (
-    <div className={`rep-counter ${className}`} style={{display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8}}>
-      <div style={{fontSize: 18, fontWeight: 600}}>Reps</div>
-      <div style={{fontSize: 48, fontWeight: 700}}>{count}</div>
+    <div
+      className={`rep-counter ${className}`}
+      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 24 }}
+    >
+      <div style={{ fontSize: 24, fontWeight: 800 }}>Reps</div>
+      <div style={{ fontSize: 192, lineHeight: 1, fontWeight: 900 }}>{count}</div>
 
-      <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
-        <button onClick={decrementTarget} aria-label="decrease target">-</button>
-        <div style={{minWidth: 64, textAlign: 'center'}}>Target: {target}</div>
-        <button onClick={incrementTarget} aria-label="increase target">+</button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+        <button
+          onClick={decrementTarget}
+          aria-label="decrease target"
+          style={{
+            padding: '14px 20px',
+            minWidth: 96,
+            height: 112,
+            fontSize: 56,
+            fontWeight: 800,
+            borderRadius: 14,
+            border: '3px solid #dee2e6',
+            background: '#fff',
+            cursor: 'pointer',
+          }}
+        >
+          −
+        </button>
+        <div style={{ minWidth: 180, textAlign: 'center', fontSize: 24, fontWeight: 700 }}>
+          Target: {target}
+        </div>
+        <button
+          onClick={incrementTarget}
+          aria-label="increase target"
+          style={{
+            padding: '14px 20px',
+            minWidth: 96,
+            height: 112,
+            fontSize: 56,
+            fontWeight: 800,
+            borderRadius: 14,
+            border: '3px solid #dee2e6',
+            background: '#fff',
+            cursor: 'pointer',
+          }}
+        >
+          +
+        </button>
       </div>
 
       <div>
-        <button onClick={reset}>Reset</button>
+        <button
+          onClick={reset}
+          style={{
+            padding: '14px 24px',
+            fontSize: 24,
+            fontWeight: 700,
+            borderRadius: 14,
+            border: '3px solid #dee2e6',
+            background: '#fff',
+            cursor: 'pointer',
+          }}
+        >
+          Reset
+        </button>
       </div>
     </div>
   );

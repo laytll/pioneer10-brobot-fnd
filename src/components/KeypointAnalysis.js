@@ -10,7 +10,7 @@ import RepCounter from './RepCounter';
  * - Shows a non-blocking warning when no arms are visible instead of hiding the analysis
  * - Accepts optional `repController` prop (created at a higher level) and will call repController.onPhase(phase)
  */
-export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press', repController: externalRepController = null, onPhaseComputed = null }) {
+export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press', repController: externalRepController = null, onPhaseComputed = null, onMetricsComputed = null }) {
   const internalController = useRepCounter({ initialTarget: 10 });
   const repController = externalRepController || internalController;
 
@@ -67,6 +67,24 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
     if (repController && typeof repController.onPhase === 'function') repController.onPhase(phase);
   }, [processedData, exerciseType, repController, onPhaseComputed]);
 
+  // Provide technical metrics (quality, avgConfidence) upward for bottom bar display
+  useEffect(() => {
+    if (!processedData || typeof onMetricsComputed !== 'function') return;
+    const angles = processedData.angles || null;
+    if (!angles) return;
+    let avgConfidence = null;
+    try {
+      if (angles.metrics &&
+          typeof angles.metrics.leftConfidenceSum === 'number' &&
+          typeof angles.metrics.rightConfidenceSum === 'number') {
+        avgConfidence = (angles.metrics.leftConfidenceSum + angles.metrics.rightConfidenceSum) / 6;
+      }
+    } catch (e) {}
+    try {
+      onMetricsComputed({ quality: angles.quality || null, avgConfidence });
+    } catch (e) {}
+  }, [processedData, onMetricsComputed]);
+
   if (!processedData) {
     return (
       <div style={{ textAlign: 'center', color: '#6c757d', padding: '20px' }}>
@@ -122,37 +140,31 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
 
           <div style={{ backgroundColor: '#f8f9fa', padding: 12, borderRadius: 8, border: '1px solid #e9ecef' }}>
             <h4 style={{ marginTop: 0 }}>Range of Motion</h4>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-              <div style={{ flex: 1, minWidth: 120, background: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dee2e6', textAlign: 'center' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ background: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dee2e6', textAlign: 'center' }}>
                 <div style={{ fontSize: 12, color: '#666' }}>Overall</div>
                 <div style={{ fontSize: 20, fontWeight: 700, color: rom.overall.color }}>{rom.overall.emoji}</div>
                 <div style={{ fontSize: 12, color: '#666' }}>{rom.overall.phase.replace('_', ' ')}</div>
                 <div style={{ fontSize: 12, color: '#666', marginTop: 6 }}>{rom.overall.description}</div>
               </div>
 
-              <div style={{ flex: 1, minWidth: 120, background: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dee2e6', textAlign: 'center' }}>
+              <div style={{ background: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dee2e6', textAlign: 'center' }}>
                 <div style={{ fontSize: 12, color: '#666' }}>Avg Angle</div>
                 <div style={{ fontSize: 20, fontWeight: 700, color: '#007bff' }}>{rom.avgAngle ? rom.avgAngle + '°' : '—'}</div>
               </div>
 
-              <div style={{ flex: 1, minWidth: 120, background: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dee2e6', textAlign: 'center' }}>
+              <div style={{ background: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dee2e6', textAlign: 'center' }}>
                 <div style={{ fontSize: 12, color: '#666' }}>Asymmetry</div>
                 <div style={{ fontSize: 20, fontWeight: 700, color: '#555' }}>{rom.asymmetry ? rom.asymmetry + '°' : '—'}</div>
               </div>
             </div>
           </div>
 
-          {angles && angles.quality && (
-            <div style={{ marginTop: 12, background: '#f1f3f5', padding: 12, borderRadius: 8 }}>
-              <h4 style={{ marginTop: 0 }}>Technical Details</h4>
-              <div>Detection Quality: {angles.quality}</div>
-              {angles.metrics && <div style={{ marginTop: 8 }}>Avg Confidence: {((angles.metrics.leftConfidenceSum + angles.metrics.rightConfidenceSum) / 6).toFixed(2)}</div>}
-            </div>
-          )}
+          {/* Technical details moved to bottom bar via onMetricsComputed */}
         </div>
 
-        <div style={{ width: 220, flex: '0 0 220px' }}>
-          <div style={{ position: 'sticky', top: 16 }}>
+        <div style={{ width: '100%' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 16 }}>
             <RepCounter controller={repController} />
           </div>
         </div>

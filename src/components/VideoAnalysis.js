@@ -12,6 +12,8 @@ const VideoAnalysis = ({ exerciseType }) => {
   const [error, setError] = useState(null);
   const [serverStatus, setServerStatus] = useState(null);
   const [connectionStatus, setConnectionStatus] = useState({ connected: false });
+  const [analysisMetrics, setAnalysisMetrics] = useState({ quality: null, avgConfidence: null });
+  const handleVideoError = useCallback((msg) => setError(msg), []);
   // No lastUpdate tracking at parent level
   // Stream mode selection removed; panels subscribe to their own streams
   // frameData moved into VideoFeedPanel local state
@@ -135,20 +137,186 @@ const VideoAnalysis = ({ exerciseType }) => {
   }, [connectWebSocket, checkServerStatus]);
 
   return (
-    <div className="video-analysis">
-      <div className="layout">
-        <VideoFeedPanel
-          isStreaming={isStreaming}
-          connectionStatus={connectionStatus}
-          serverStatus={serverStatus}
-          error={error}
-          onStartStream={startStream}
-          onStopStream={stopStream}
-          onRefreshStatus={checkServerStatus}
-          onVideoError={(msg) => setError(msg)}
-        />
+    <div
+      className="video-analysis"
+      style={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw' }}
+    >
+      {/* Top content area: analysis (left) and video (right) */}
+      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+        {/* Left vertical analysis bar */}
+        <div
+          style={{
+            width: 560,
+            flex: '0 0 560px',
+            boxSizing: 'border-box',
+            borderRight: '1px solid #e9ecef',
+            background: '#f8f9fa',
+            overflow: 'auto',
+          }}
+        >
+          <div style={{ padding: 16 }}>
+            <AnalysisPanel
+              exerciseType={exerciseType}
+              isStreaming={isStreaming}
+              onMetrics={(m) => setAnalysisMetrics(m || { quality: null, avgConfidence: null })}
+            />
+          </div>
+        </div>
 
-        <AnalysisPanel exerciseType={exerciseType} isStreaming={isStreaming} />
+        {/* Right video area */}
+        <div style={{ flex: 1, background: '#000', position: 'relative' }}>
+          <VideoFeedPanel
+            isStreaming={isStreaming}
+            connectionStatus={connectionStatus}
+            serverStatus={serverStatus}
+            onVideoError={handleVideoError}
+          />
+        </div>
+      </div>
+
+      {/* Bottom bar: stream controls and information */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 16,
+          padding: '12px 16px',
+          borderTop: '1px solid #dee2e6',
+          background: '#fff',
+        }}
+      >
+        {/* Left cluster: controls */}
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          {!isStreaming ? (
+            <button
+              onClick={startStream}
+              disabled={!serverStatus}
+              style={{
+                padding: '10px 16px',
+                backgroundColor: serverStatus ? '#28a745' : '#6c757d',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 6,
+                cursor: serverStatus ? 'pointer' : 'not-allowed',
+                fontSize: 14,
+              }}
+            >
+              📹 Start Live Stream
+            </button>
+          ) : (
+            <button
+              onClick={stopStream}
+              style={{
+                padding: '10px 16px',
+                backgroundColor: '#dc3545',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 6,
+                cursor: 'pointer',
+                fontSize: 14,
+              }}
+            >
+              🛑 Stop Stream
+            </button>
+          )}
+
+          <button
+            onClick={checkServerStatus}
+            style={{
+              padding: '10px 16px',
+              backgroundColor: 'transparent',
+              color: '#007bff',
+              border: '2px solid #007bff',
+              borderRadius: 6,
+              cursor: 'pointer',
+              fontSize: 14,
+            }}
+          >
+            🔄 Refresh Status
+          </button>
+        </div>
+
+  {/* Middle: status summary */}
+        <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
+          <div
+            style={{
+              backgroundColor: serverStatus ? '#d4edda' : '#f8d7da',
+              color: serverStatus ? '#155724' : '#721c24',
+              padding: '6px 10px',
+              borderRadius: 6,
+              border: `1px solid ${serverStatus ? '#c3e6cb' : '#f5c6cb'}`,
+              fontSize: 12,
+            }}
+          >
+            {serverStatus ? (
+              <>
+                ✅ HTTP Server: {serverStatus.model} • People: {serverStatus.people_detected}
+              </>
+            ) : (
+              <>🔌 Server unavailable: {API_CONFIG.BASE_URL}</>
+            )}
+          </div>
+
+          <div
+            style={{
+              backgroundColor: connectionStatus.connected ? '#d4edda' : '#f8d7da',
+              color: connectionStatus.connected ? '#155724' : '#721c24',
+              padding: '6px 10px',
+              borderRadius: 6,
+              border: `1px solid ${connectionStatus.connected ? '#c3e6cb' : '#f5c6cb'}`,
+              fontSize: 12,
+            }}
+          >
+            {connectionStatus.connected ? (
+              <>
+                🟢 WebSocket Connected{serverStatus?.websocket_clients ? ` • Clients: ${serverStatus.websocket_clients.total}` : ''}
+              </>
+            ) : (
+              <>🔴 WebSocket Disconnected</>
+            )}
+          </div>
+
+          {/* Technical details from analysis */}
+          {(analysisMetrics.quality || analysisMetrics.avgConfidence != null) && (
+            <div
+              style={{
+                backgroundColor: '#f1f3f5',
+                color: '#343a40',
+                padding: '6px 10px',
+                borderRadius: 6,
+                border: '1px solid #e9ecef',
+                fontSize: 12,
+              }}
+            >
+              {analysisMetrics.quality && <span>Quality: {analysisMetrics.quality}</span>}
+              {analysisMetrics.avgConfidence != null && (
+                <span style={{ marginLeft: 8 }}>
+                  Avg Conf: {analysisMetrics.avgConfidence.toFixed(2)}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right: error if any */}
+        <div style={{ minWidth: 200, textAlign: 'right' }}>
+          {error && (
+            <div
+              style={{
+                backgroundColor: '#f8d7da',
+                color: '#721c24',
+                padding: '6px 10px',
+                borderRadius: 6,
+                border: '1px solid #f5c6cb',
+                display: 'inline-block',
+                fontSize: 12,
+              }}
+            >
+              {error}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

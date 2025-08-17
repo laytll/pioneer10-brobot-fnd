@@ -8,7 +8,8 @@ class WebSocketService {
     this.reconnectAttempts = 0;
     this.maxReconnectAttempts = 5;
     this.reconnectDelay = 1000; // Start with 1 second
-    this.listeners = new Map(); // Store event listeners for cleanup
+  this.listeners = new Map(); // Store event listeners for cleanup
+  this._subscribed = { poses: false, video: false, combined: false };
   }
 
   connect() {
@@ -32,12 +33,16 @@ class WebSocketService {
       this.isConnected = true;
       this.reconnectAttempts = 0;
       this.reconnectDelay = 1000; // Reset delay on successful connection
+  // New socket, no server-side subscriptions yet
+  this._subscribed = { poses: false, video: false, combined: false };
       this.emit('connection_status', { connected: true });
     });
 
     this.socket.on('disconnect', (reason) => {
       console.log('❌ WebSocket disconnected:', reason);
       this.isConnected = false;
+  // Reset subscription flags; listeners map will be cleared on disconnect()
+  this._subscribed = { poses: false, video: false, combined: false };
       this.emit('connection_status', { connected: false, reason });
     });
 
@@ -71,6 +76,8 @@ class WebSocketService {
       this.socket.disconnect();
       this.socket = null;
       this.isConnected = false;
+  this._subscribed = { poses: false, video: false, combined: false };
+  this.listeners.clear();
     }
   }
 
@@ -81,15 +88,26 @@ class WebSocketService {
       return;
     }
 
+    const existing = this.listeners.get('poses');
+    if (this._subscribed.poses) {
+      if (existing === callback) return; // already wired
+      // swap listeners without re-emitting subscribe
+      if (existing) {
+        this.socket.off('pose_update', existing);
+        this.socket.off('pose_data', existing);
+      }
+      this.socket.on('pose_update', callback);
+      this.socket.on('pose_data', callback);
+      this.listeners.set('poses', callback);
+      return;
+    }
+
     console.log('🔔 Subscribing to pose updates...');
     this.socket.emit('subscribe_poses');
-    
-    // Listen for pose updates
     this.socket.on('pose_update', callback);
-    this.socket.on('pose_data', callback); // Initial data on subscription
-    
-    // Store listener for cleanup
+    this.socket.on('pose_data', callback);
     this.listeners.set('poses', callback);
+    this._subscribed.poses = true;
   }
 
   // Subscribe to video updates (real-time video frames)
@@ -99,15 +117,25 @@ class WebSocketService {
       return;
     }
 
+    const existing = this.listeners.get('video');
+    if (this._subscribed.video) {
+      if (existing === callback) return;
+      if (existing) {
+        this.socket.off('video_update', existing);
+        this.socket.off('video_frame', existing);
+      }
+      this.socket.on('video_update', callback);
+      this.socket.on('video_frame', callback);
+      this.listeners.set('video', callback);
+      return;
+    }
+
     console.log('📹 Subscribing to video updates...');
     this.socket.emit('subscribe_video');
-    
-    // Listen for video updates
     this.socket.on('video_update', callback);
-    this.socket.on('video_frame', callback); // Initial frame on subscription
-    
-    // Store listener for cleanup
+    this.socket.on('video_frame', callback);
     this.listeners.set('video', callback);
+    this._subscribed.video = true;
   }
 
   // Subscribe to combined updates (both poses and video)
@@ -117,15 +145,25 @@ class WebSocketService {
       return;
     }
 
+    const existing = this.listeners.get('combined');
+    if (this._subscribed.combined) {
+      if (existing === callback) return;
+      if (existing) {
+        this.socket.off('combined_update', existing);
+        this.socket.off('combined_data', existing);
+      }
+      this.socket.on('combined_update', callback);
+      this.socket.on('combined_data', callback);
+      this.listeners.set('combined', callback);
+      return;
+    }
+
     console.log('🔔📹 Subscribing to combined updates...');
     this.socket.emit('subscribe_combined');
-    
-    // Listen for combined updates
     this.socket.on('combined_update', callback);
-    this.socket.on('combined_data', callback); // Initial data on subscription
-    
-    // Store listener for cleanup
+    this.socket.on('combined_data', callback);
     this.listeners.set('combined', callback);
+    this._subscribed.combined = true;
   }
 
   // Unsubscribe from specific event type
@@ -156,6 +194,7 @@ class WebSocketService {
       this.listeners.delete(eventType);
       console.log(`🔕 Unsubscribed from ${eventType} updates`);
     }
+  if (eventType in this._subscribed) this._subscribed[eventType] = false;
   }
 
   // Clean up all subscriptions
@@ -168,6 +207,7 @@ class WebSocketService {
     }
     
     this.listeners.clear();
+  this._subscribed = { poses: false, video: false, combined: false };
   }
 
   // Generic event emitter for internal events
