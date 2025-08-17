@@ -183,6 +183,13 @@ class WebSocketService {
     this._eventHandlers.get(event).push(callback);
   }
 
+  // Remove event handlers for a given event (used in cleanup)
+  off(event) {
+    if (this._eventHandlers && this._eventHandlers.has(event)) {
+      this._eventHandlers.delete(event);
+    }
+  }
+
   // Generic event emitter
   emit(event, data) {
     if (this._eventHandlers && this._eventHandlers.has(event)) {

@@ -1,10 +1,11 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import KeypointAnalysis from './KeypointAnalysis';
 import API_CONFIG from '../config/api';
 import websocketService from '../services/websocketService';
 
 const VideoAnalysis = ({ exerciseType }) => {
-  const videoRef = useRef(null);
+  // Track whether connection listeners have been attached to avoid duplicates
+  const listenersAttachedRef = useRef(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [keypointsData, setKeypointsData] = useState(null);
   const [error, setError] = useState(null);
@@ -13,6 +14,41 @@ const VideoAnalysis = ({ exerciseType }) => {
   const [lastUpdate, setLastUpdate] = useState(null);
   const [streamMode, setStreamMode] = useState('combined'); // 'poses', 'video', 'combined'
   const [frameData, setFrameData] = useState(null);
+
+  // Shared keypoint names and converter
+  const keypointNames = [
+    'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
+    'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
+    'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
+    'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
+  ];
+
+  const toKeypointsData = useCallback((data) => {
+    if (data?.poses && data.poses.length > 0) {
+      const personData = data.poses[0];
+      const keypointArray = new Array(17);
+      for (let i = 0; i < 17; i++) {
+        const name = keypointNames[i];
+        const kp = personData.keypoints?.[name];
+        keypointArray[i] = kp ? [kp.x, kp.y, kp.confidence] : [0, 0, 0];
+      }
+      return {
+        success: true,
+        keypoints: [keypointArray],
+        keypoint_names: keypointNames,
+        people_detected: data.people_detected ?? 1,
+        detection_confidence: personData.confidence,
+        bbox: personData.bbox,
+        timestamp: data.timestamp
+      };
+    }
+    return {
+      success: true,
+      keypoints: [],
+      people_detected: 0,
+      timestamp: data?.timestamp
+    };
+  }, [keypointNames]);
 
   const checkServerStatus = useCallback(async () => {
     try {
@@ -35,9 +71,13 @@ const VideoAnalysis = ({ exerciseType }) => {
 
   // WebSocket connection and subscription management
   const connectWebSocket = useCallback(() => {
+    if (listenersAttachedRef.current) {
+      // Already wired; ensure connection
+      if (!websocketService.isReady()) websocketService.connect();
+      return;
+    }
     console.log('🔌 Connecting to WebSocket...');
-    
-    // Set up connection status listener
+
     websocketService.on('connection_status', (status) => {
       setConnectionStatus(status);
       if (!status.connected) {
@@ -47,125 +87,39 @@ const VideoAnalysis = ({ exerciseType }) => {
       }
     });
 
-    // Set up connection error listener  
     websocketService.on('connection_error', (errorData) => {
       setError(`WebSocket connection failed: ${errorData.error}`);
     });
 
-    // Connect to WebSocket server
     websocketService.connect();
+    listenersAttachedRef.current = true;
   }, []);
+
+  const waitForReady = useCallback(async (maxMs = 4000) => {
+    connectWebSocket();
+    const start = Date.now();
+    while (!websocketService.isReady() && Date.now() - start < maxMs) {
+      // wait 100ms between checks
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return websocketService.isReady();
+  }, [connectWebSocket]);
 
   const handleCombinedData = useCallback((data) => {
-    console.log('📦 Received combined data:', data);
-    
-    // Update pose data
-    if (data.poses && data.poses.length > 0) {
-      const personData = data.poses[0]; // Get first person
-      
-      // Convert to the format expected by KeypointAnalysis
-      const convertedKeypoints = [];
-      const keypointNames = [
-        'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
-        'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
-        'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
-        'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
-      ];
-      
-      const keypointArray = new Array(17);
-      for (let i = 0; i < 17; i++) {
-        const keypointName = keypointNames[i];
-        if (personData.keypoints[keypointName]) {
-          const kp = personData.keypoints[keypointName];
-          keypointArray[i] = [kp.x, kp.y, kp.confidence];
-        } else {
-          keypointArray[i] = [0, 0, 0];
-        }
-      }
-      
-      convertedKeypoints.push(keypointArray);
-      
-      const convertedData = {
-        success: true,
-        keypoints: convertedKeypoints,
-        keypoint_names: keypointNames,
-        people_detected: data.people_detected,
-        detection_confidence: personData.confidence,
-        bbox: personData.bbox,
-        timestamp: data.timestamp
-      };
-      
-      setKeypointsData(convertedData);
-    } else {
-      // No people detected
-      setKeypointsData({
-        success: true,
-        keypoints: [],
-        people_detected: 0,
-        timestamp: data.timestamp
-      });
-    }
-    
-    // Update video frame data
-    if (data.frame) {
-      setFrameData(`data:image/jpeg;base64,${data.frame}`);
-    }
-    
+    console.log('📦 Received combined data');
+    setKeypointsData(toKeypointsData(data));
+    if (data?.frame) setFrameData(`data:image/jpeg;base64,${data.frame}`);
     setLastUpdate(new Date().toLocaleTimeString());
     setError(null);
-  }, []);
+  }, [toKeypointsData]);
 
   const handlePoseData = useCallback((data) => {
-    console.log('🤸 Received pose data:', data);
-    
-    if (data.poses && data.poses.length > 0) {
-      const personData = data.poses[0];
-      
-      // Convert pose data (same logic as combined)
-      const convertedKeypoints = [];
-      const keypointNames = [
-        'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
-        'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
-        'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
-        'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
-      ];
-      
-      const keypointArray = new Array(17);
-      for (let i = 0; i < 17; i++) {
-        const keypointName = keypointNames[i];
-        if (personData.keypoints[keypointName]) {
-          const kp = personData.keypoints[keypointName];
-          keypointArray[i] = [kp.x, kp.y, kp.confidence];
-        } else {
-          keypointArray[i] = [0, 0, 0];
-        }
-      }
-      
-      convertedKeypoints.push(keypointArray);
-      
-      const convertedData = {
-        success: true,
-        keypoints: convertedKeypoints,
-        keypoint_names: keypointNames,
-        people_detected: data.people_detected,
-        detection_confidence: personData.confidence,
-        bbox: personData.bbox,
-        timestamp: data.timestamp
-      };
-      
-      setKeypointsData(convertedData);
-    } else {
-      setKeypointsData({
-        success: true,
-        keypoints: [],
-        people_detected: 0,
-        timestamp: data.timestamp
-      });
-    }
-    
+    console.log('🤸 Received pose data');
+    setKeypointsData(toKeypointsData(data));
     setLastUpdate(new Date().toLocaleTimeString());
     setError(null);
-  }, []);
+  }, [toKeypointsData]);
 
   const handleVideoData = useCallback((data) => {
     console.log('📹 Received video frame');
@@ -179,30 +133,20 @@ const VideoAnalysis = ({ exerciseType }) => {
 
   const startStream = async () => {
     console.log('🚀 Starting WebSocket stream...');
-    
-    // Check server status first
     const serverOk = await checkServerStatus();
     if (!serverOk) {
       setError('Cannot connect to server - please check server status');
       return;
     }
-    
-    // Connect WebSocket if not already connected
-    if (!websocketService.isReady()) {
-      connectWebSocket();
-      
-      // Wait a bit for connection to establish
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      if (!websocketService.isReady()) {
-        setError('Failed to establish WebSocket connection');
-        return;
-      }
+
+    const ready = await waitForReady(4000);
+    if (!ready) {
+      setError('Failed to establish WebSocket connection');
+      return;
     }
-    
-    // Subscribe to the selected stream mode
+
     console.log(`📡 Subscribing to ${streamMode} stream...`);
-    
+    websocketService.unsubscribeAll();
     if (streamMode === 'combined') {
       websocketService.subscribeToCombined(handleCombinedData);
     } else if (streamMode === 'poses') {
@@ -210,7 +154,7 @@ const VideoAnalysis = ({ exerciseType }) => {
     } else if (streamMode === 'video') {
       websocketService.subscribeToVideo(handleVideoData);
     }
-    
+
     setIsStreaming(true);
     setError(null);
     console.log('✅ WebSocket stream started successfully');
@@ -234,9 +178,8 @@ const VideoAnalysis = ({ exerciseType }) => {
     console.log(`🔄 Changing stream mode from ${streamMode} to ${newMode}`);
     
     if (isStreaming) {
-      // Unsubscribe from current mode
-      websocketService.unsubscribe(streamMode);
-      
+      // Safely reset subscriptions before switching
+      websocketService.unsubscribeAll();
       // Subscribe to new mode
       if (newMode === 'combined') {
         websocketService.subscribeToCombined(handleCombinedData);
@@ -261,7 +204,13 @@ const VideoAnalysis = ({ exerciseType }) => {
       // Cleanup on component unmount
       console.log('🧹 Cleaning up VideoAnalysis component...');
       websocketService.unsubscribeAll();
+      // remove internal event listeners if available
+      if (typeof websocketService.off === 'function') {
+        websocketService.off('connection_status');
+        websocketService.off('connection_error');
+      }
       websocketService.disconnect();
+      listenersAttachedRef.current = false;
     };
   }, [connectWebSocket, checkServerStatus]);
 
@@ -453,7 +402,6 @@ const VideoAnalysis = ({ exerciseType }) => {
                 {/* Video display - prioritize WebSocket frames, fallback to MJPEG */}
                 {(streamMode === 'combined' || streamMode === 'video') && frameData ? (
                   <img
-                    ref={videoRef}
                     src={frameData}
                     alt="WebSocket video stream"
                     style={{
@@ -489,7 +437,6 @@ const VideoAnalysis = ({ exerciseType }) => {
                 ) : (
                   // Fallback to MJPEG stream if WebSocket frames not available
                   <img
-                    ref={videoRef}
                     src={`${API_CONFIG.BASE_URL}/api/video/stream`}
                     alt="MJPEG fallback stream"
                     style={{
