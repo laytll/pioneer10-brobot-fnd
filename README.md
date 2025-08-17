@@ -9,7 +9,7 @@ Video source is streamed from the backend (WebSocket or MJPEG) -> keypoints (ser
 keypoints -> utils/poseCalculations -> phase string
 phase -> useRepCounter.onPhase -> count state
 count/target -> RepCounter UI
-Optional DebugOverlay shows current phase/count for on-screen debugging
+Optional on-screen debugging components have been removed as part of simplification.
 
 ## Features
 

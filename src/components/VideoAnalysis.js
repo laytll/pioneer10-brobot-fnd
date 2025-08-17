@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import KeypointAnalysis from './KeypointAnalysis';
+import VideoFeedPanel from './VideoFeedPanel';
+import AnalysisPanel from './AnalysisPanel';
 import API_CONFIG from '../config/api';
 import websocketService from '../services/websocketService';
 
@@ -7,48 +8,15 @@ const VideoAnalysis = ({ exerciseType }) => {
   // Track whether connection listeners have been attached to avoid duplicates
   const listenersAttachedRef = useRef(false);
   const [isStreaming, setIsStreaming] = useState(false);
-  const [keypointsData, setKeypointsData] = useState(null);
+  // Keypoints are now handled entirely in AnalysisPanel
   const [error, setError] = useState(null);
   const [serverStatus, setServerStatus] = useState(null);
   const [connectionStatus, setConnectionStatus] = useState({ connected: false });
-  const [lastUpdate, setLastUpdate] = useState(null);
-  const [streamMode, setStreamMode] = useState('combined'); // 'poses', 'video', 'combined'
-  const [frameData, setFrameData] = useState(null);
+  // No lastUpdate tracking at parent level
+  // Stream mode selection removed; panels subscribe to their own streams
+  // frameData moved into VideoFeedPanel local state
 
-  // Shared keypoint names and converter
-  const keypointNames = [
-    'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
-    'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
-    'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
-    'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
-  ];
-
-  const toKeypointsData = useCallback((data) => {
-    if (data?.poses && data.poses.length > 0) {
-      const personData = data.poses[0];
-      const keypointArray = new Array(17);
-      for (let i = 0; i < 17; i++) {
-        const name = keypointNames[i];
-        const kp = personData.keypoints?.[name];
-        keypointArray[i] = kp ? [kp.x, kp.y, kp.confidence] : [0, 0, 0];
-      }
-      return {
-        success: true,
-        keypoints: [keypointArray],
-        keypoint_names: keypointNames,
-        people_detected: data.people_detected ?? 1,
-        detection_confidence: personData.confidence,
-        bbox: personData.bbox,
-        timestamp: data.timestamp
-      };
-    }
-    return {
-      success: true,
-      keypoints: [],
-      people_detected: 0,
-      timestamp: data?.timestamp
-    };
-  }, [keypointNames]);
+  // Keypoint conversion handled within AnalysisPanel
 
   const checkServerStatus = useCallback(async () => {
     try {
@@ -106,30 +74,7 @@ const VideoAnalysis = ({ exerciseType }) => {
     return websocketService.isReady();
   }, [connectWebSocket]);
 
-  const handleCombinedData = useCallback((data) => {
-    console.log('📦 Received combined data');
-    setKeypointsData(toKeypointsData(data));
-    if (data?.frame) setFrameData(`data:image/jpeg;base64,${data.frame}`);
-    setLastUpdate(new Date().toLocaleTimeString());
-    setError(null);
-  }, [toKeypointsData]);
-
-  const handlePoseData = useCallback((data) => {
-    console.log('🤸 Received pose data');
-    setKeypointsData(toKeypointsData(data));
-    setLastUpdate(new Date().toLocaleTimeString());
-    setError(null);
-  }, [toKeypointsData]);
-
-  const handleVideoData = useCallback((data) => {
-    console.log('📹 Received video frame');
-    
-    if (data.frame) {
-      setFrameData(`data:image/jpeg;base64,${data.frame}`);
-    }
-    
-    setLastUpdate(new Date().toLocaleTimeString());
-  }, []);
+  // Child panels subscribe directly; keep lastUpdate for status if needed
 
   const startStream = async () => {
     console.log('🚀 Starting WebSocket stream...');
@@ -145,17 +90,7 @@ const VideoAnalysis = ({ exerciseType }) => {
       return;
     }
 
-    console.log(`📡 Subscribing to ${streamMode} stream...`);
-    websocketService.unsubscribeAll();
-    if (streamMode === 'combined') {
-      // Fallback: treat combined as both video + poses to guarantee updates
-      websocketService.subscribeToPoses(handlePoseData);
-      websocketService.subscribeToVideo(handleVideoData);
-    } else if (streamMode === 'poses') {
-      websocketService.subscribeToPoses(handlePoseData);
-    } else if (streamMode === 'video') {
-      websocketService.subscribeToVideo(handleVideoData);
-    }
+  // Children will subscribe individually; just mark streaming on
 
     setIsStreaming(true);
     setError(null);
@@ -166,35 +101,17 @@ const VideoAnalysis = ({ exerciseType }) => {
     console.log('🛑 Stopping WebSocket stream...');
     
     setIsStreaming(false);
-    setKeypointsData(null);
-    setFrameData(null);
-    setLastUpdate(null);
+  // No parent-level keypoints/lastUpdate to clear
     
-    // Unsubscribe from WebSocket events
-    websocketService.unsubscribeAll();
+  // Children will handle their own unsubscriptions; ensure global cleanup
+  websocketService.unsubscribe('video');
+  websocketService.unsubscribe('poses');
     
     console.log('✅ WebSocket stream stopped');
   };
 
-  const changeStreamMode = (newMode) => {
-    console.log(`🔄 Changing stream mode from ${streamMode} to ${newMode}`);
-    
-    if (isStreaming) {
-      // Safely reset subscriptions before switching
-      websocketService.unsubscribeAll();
-      // Subscribe to new mode
-      if (newMode === 'combined') {
-        websocketService.subscribeToPoses(handlePoseData);
-        websocketService.subscribeToVideo(handleVideoData);
-      } else if (newMode === 'poses') {
-        websocketService.subscribeToPoses(handlePoseData);
-      } else if (newMode === 'video') {
-        websocketService.subscribeToVideo(handleVideoData);
-      }
-    }
-    
-    setStreamMode(newMode);
-  };
+  // Stream mode no-op retained for backward compatibility with props
+  const changeStreamMode = () => {};
 
   useEffect(() => {
     // Initialize WebSocket connection on component mount
@@ -220,335 +137,18 @@ const VideoAnalysis = ({ exerciseType }) => {
   return (
     <div className="video-analysis">
       <div className="layout">
-        <div className="panel">
-          <h2>🎥 Live Video Stream</h2>
-          
-          {/* Server Status */}
-          {serverStatus && (
-            <div style={{
-              backgroundColor: '#d4edda',
-              color: '#155724',
-              padding: '8px 12px',
-              borderRadius: '4px',
-              marginBottom: '16px',
-              fontSize: '14px',
-              border: '1px solid #c3e6cb'
-            }}>
-              ✅ HTTP Server: {serverStatus.model} | People: {serverStatus.people_detected}
-              {keypointsData && keypointsData.detection_confidence && (
-                <span> | Detection: {(keypointsData.detection_confidence * 100).toFixed(1)}%</span>
-              )}
-            </div>
-          )}
+        <VideoFeedPanel
+          isStreaming={isStreaming}
+          connectionStatus={connectionStatus}
+          serverStatus={serverStatus}
+          error={error}
+          onStartStream={startStream}
+          onStopStream={stopStream}
+          onRefreshStatus={checkServerStatus}
+          onVideoError={(msg) => setError(msg)}
+        />
 
-          {/* WebSocket Status */}
-          <div style={{
-            backgroundColor: connectionStatus.connected ? '#d4edda' : '#f8d7da',
-            color: connectionStatus.connected ? '#155724' : '#721c24',
-            padding: '8px 12px',
-            borderRadius: '4px',
-            marginBottom: '16px',
-            fontSize: '14px',
-            border: connectionStatus.connected ? '1px solid #c3e6cb' : '1px solid #f5c6cb'
-          }}>
-            {connectionStatus.connected ? '🟢 WebSocket Connected' : '🔴 WebSocket Disconnected'}
-            {connectionStatus.connected && (
-              <>
-                {serverStatus?.websocket_clients && (
-                  <span> | Clients: {serverStatus.websocket_clients.total}</span>
-                )}
-                <span> | Mode: {streamMode.toUpperCase()}</span>
-              </>
-            )}
-          </div>
-          
-          <div className="video-controls" style={{ marginBottom: '16px' }}>
-            <div style={{ display: 'flex', gap: '12px', marginBottom: '16px' }}>
-              {!isStreaming ? (
-                <button
-                  onClick={startStream}
-                  disabled={!serverStatus}
-                  className="btn btn-primary"
-                  style={{
-                    padding: '12px 24px',
-                    backgroundColor: serverStatus ? '#28a745' : '#6c757d',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '6px',
-                    cursor: serverStatus ? 'pointer' : 'not-allowed',
-                    fontSize: '16px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px'
-                  }}
-                >
-                  📹 Start Live Stream
-                </button>
-              ) : (
-                <button
-                  onClick={stopStream}
-                  className="btn btn-secondary"
-                  style={{
-                    padding: '12px 24px',
-                    backgroundColor: '#dc3545',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    fontSize: '16px'
-                  }}
-                >
-                  🛑 Stop Stream
-                </button>
-              )}
-              
-              <button
-                onClick={checkServerStatus}
-                className="btn btn-outline"
-                style={{
-                  padding: '12px 24px',
-                  backgroundColor: 'transparent',
-                  color: '#007bff',
-                  border: '2px solid #007bff',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                  fontSize: '16px'
-                }}
-              >
-                🔄 Refresh Status
-              </button>
-            </div>
-
-            {/* Stream Mode Selection */}
-            <div style={{ marginBottom: '16px' }}>
-              <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold' }}>
-                🎛️ Stream Mode: {streamMode.toUpperCase()}
-              </label>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <button
-                  onClick={() => changeStreamMode('combined')}
-                  disabled={!connectionStatus.connected}
-                  style={{
-                    padding: '8px 16px',
-                    backgroundColor: streamMode === 'combined' ? '#007bff' : '#f8f9fa',
-                    color: streamMode === 'combined' ? 'white' : '#495057',
-                    border: '1px solid #dee2e6',
-                    borderRadius: '6px',
-                    cursor: connectionStatus.connected ? 'pointer' : 'not-allowed',
-                    fontSize: '14px'
-                  }}
-                >
-                  📦 Combined (Video + Poses)
-                </button>
-                <button
-                  onClick={() => changeStreamMode('poses')}
-                  disabled={!connectionStatus.connected}
-                  style={{
-                    padding: '8px 16px',
-                    backgroundColor: streamMode === 'poses' ? '#007bff' : '#f8f9fa',
-                    color: streamMode === 'poses' ? 'white' : '#495057',
-                    border: '1px solid #dee2e6',
-                    borderRadius: '6px',
-                    cursor: connectionStatus.connected ? 'pointer' : 'not-allowed',
-                    fontSize: '14px'
-                  }}
-                >
-                  🤸 Poses Only
-                </button>
-                <button
-                  onClick={() => changeStreamMode('video')}
-                  disabled={!connectionStatus.connected}
-                  style={{
-                    padding: '8px 16px',
-                    backgroundColor: streamMode === 'video' ? '#007bff' : '#f8f9fa',
-                    color: streamMode === 'video' ? 'white' : '#495057',
-                    border: '1px solid #dee2e6',
-                    borderRadius: '6px',
-                    cursor: connectionStatus.connected ? 'pointer' : 'not-allowed',
-                    fontSize: '14px'
-                  }}
-                >
-                  📹 Video Only
-                </button>
-              </div>
-              <div style={{ fontSize: '12px', color: '#666', marginTop: '8px' }}>
-                🚀 WebSocket Real-time (~30 FPS) • Last update: {lastUpdate || 'Never'}
-                {serverStatus?.websocket_clients && (
-                  <span> • Active clients: {serverStatus.websocket_clients.total}</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {error && (
-            <div className="error" style={{
-              backgroundColor: '#f8d7da',
-              color: '#721c24',
-              padding: '12px',
-              borderRadius: '6px',
-              marginBottom: '16px',
-              border: '1px solid #f5c6cb'
-            }}>
-              <strong>Error:</strong> {error}
-            </div>
-          )}
-
-          <div className="video-container" style={{
-            position: 'relative',
-            backgroundColor: '#000',
-            borderRadius: '8px',
-            overflow: 'hidden',
-            marginBottom: '16px'
-          }}>
-            {isStreaming && connectionStatus.connected ? (
-              <>
-                {/* Video display - prioritize WebSocket frames, fallback to MJPEG */}
-                {(streamMode === 'combined' || streamMode === 'video') && frameData ? (
-                  <img
-                    src={frameData}
-                    alt="WebSocket video stream"
-                    style={{
-                      width: '100%',
-                      height: 'auto',
-                      maxHeight: '400px',
-                      objectFit: 'contain'
-                    }}
-                    onError={(e) => {
-                      console.error('WebSocket video error:', e);
-                      setError('WebSocket video display error.');
-                    }}
-                  />
-                ) : streamMode === 'poses' ? (
-                  // Poses-only mode - show placeholder or use MJPEG stream
-                  <div style={{ 
-                    textAlign: 'center', 
-                    color: '#fff', 
-                    padding: '60px 20px',
-                    minHeight: '300px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center'
-                  }}>
-                    <p style={{ fontSize: '18px', marginBottom: '10px' }}>
-                      🤸 Poses-Only Mode
-                    </p>
-                    <p style={{ fontSize: '14px', color: '#ccc' }}>
-                      Receiving pose data without video frames
-                    </p>
-                  </div>
-                ) : (
-                  // Fallback to MJPEG stream if WebSocket frames not available
-                  <img
-                    src={`${API_CONFIG.BASE_URL}/api/video/stream`}
-                    alt="MJPEG fallback stream"
-                    style={{
-                      width: '100%',
-                      height: 'auto',
-                      maxHeight: '400px',
-                      objectFit: 'contain'
-                    }}
-                    onError={(e) => {
-                      console.error('MJPEG fallback error:', e);
-                      setError('Video stream connection lost. Please check server status.');
-                    }}
-                  />
-                )}
-                
-                <div style={{
-                  position: 'absolute',
-                  top: '10px',
-                  left: '10px',
-                  backgroundColor: connectionStatus.connected ? 'rgba(34, 197, 94, 0.8)' : 'rgba(220, 53, 69, 0.8)',
-                  color: 'white',
-                  padding: '4px 8px',
-                  borderRadius: '4px',
-                  fontSize: '12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px'
-                }}>
-                  {connectionStatus.connected ? '🟢 WebSocket' : '🔴 MJPEG'} LIVE
-                </div>
-
-                <div style={{
-                  position: 'absolute',
-                  top: '10px',
-                  right: '10px',
-                  backgroundColor: 'rgba(0, 123, 255, 0.8)',
-                  color: 'white',
-                  padding: '4px 8px',
-                  borderRadius: '4px',
-                  fontSize: '12px'
-                }}>
-                  {streamMode.toUpperCase()} | {API_CONFIG.BASE_URL.replace('http://', '')}
-                </div>
-              </>
-            ) : (
-              <div style={{ 
-                textAlign: 'center', 
-                color: '#6c757d', 
-                padding: '60px 20px',
-                backgroundColor: '#f8f9fa',
-                minHeight: '300px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
-                {!serverStatus ? (
-                  <>
-                    <p style={{ margin: '0 0 16px 0', fontSize: '18px' }}>
-                      🔌 Connecting to pose detection server...
-                    </p>
-                    <p style={{ margin: 0, fontSize: '14px', color: '#999' }}>
-                      Server: {API_CONFIG.BASE_URL}
-                    </p>
-                  </>
-                ) : !connectionStatus.connected ? (
-                  <>
-                    <p style={{ margin: '0 0 16px 0', fontSize: '18px' }}>
-                      🔌 WebSocket not connected
-                    </p>
-                    <p style={{ margin: 0, fontSize: '14px', color: '#999' }}>
-                      Check network connection and server status
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p style={{ margin: '0 0 16px 0', fontSize: '18px' }}>
-                      📹 Click "Start Live Stream" to begin
-                    </p>
-                    <p style={{ margin: 0, fontSize: '14px', color: '#999' }}>
-                      Real-time pose detection via WebSocket
-                    </p>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="panel">
-          <h2>📊 Live Analysis Results</h2>
-          
-          {keypointsData ? (
-            <KeypointAnalysis data={keypointsData} exerciseType={exerciseType} />
-          ) : (
-            <div style={{ 
-              textAlign: 'center', 
-              color: '#6c757d', 
-              padding: '40px'
-            }}>
-              <p>Start the live stream to see pose analysis</p>
-              {isStreaming && (
-                <p style={{ fontSize: '14px', marginTop: '8px' }}>
-                  Waiting for pose data from server...
-                </p>
-              )}
-            </div>
-          )}
-        </div>
+        <AnalysisPanel exerciseType={exerciseType} isStreaming={isStreaming} />
       </div>
     </div>
   );
