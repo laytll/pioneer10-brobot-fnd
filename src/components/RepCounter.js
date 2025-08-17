@@ -13,7 +13,6 @@ export default function RepCounter({ initialTarget = 10, className = '', control
       className={`rep-counter ${className}`}
       style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 24 }}
     >
-      <div style={{ fontSize: 24, fontWeight: 800 }}>Reps</div>
       <div style={{ fontSize: 192, lineHeight: 1, fontWeight: 900 }}>{count}</div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
