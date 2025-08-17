@@ -1,10 +1,10 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
-import KeypointAnalysis from './KeypointAnalysis';
-import useRepCounter from '../hooks/useRepCounter';
-import RepCounter from './RepCounter';
+// Legacy variant retained for reference; main app uses src/components/VideoAnalysis.js
+import KeypointAnalysis from '../KeypointAnalysis';
+import useRepCounter from '../../hooks/useRepCounter';
+import RepCounter from '../RepCounter';
 import DebugOverlay from './DebugOverlay';
-import API_CONFIG from '../config/api';
-import websocketService from '../services/websocketService';
+import API_CONFIG from '../../config/api';
+import websocketService from '../../services/websocketService';
 
 const VideoAnalysis = ({ exerciseType }) => {
   const videoRef = useRef(null);
