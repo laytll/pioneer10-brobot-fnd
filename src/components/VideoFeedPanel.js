@@ -1,7 +1,8 @@
 import React from 'react';
 import API_CONFIG from '../config/api';
 import websocketService from '../services/websocketService';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import logger from '../utils/logger';
 
 const VideoFeedPanel = React.memo(function VideoFeedPanel({
   isStreaming,
@@ -10,15 +11,93 @@ const VideoFeedPanel = React.memo(function VideoFeedPanel({
   // callbacks
   onVideoError,
 }) {
-  const [localFrame, setLocalFrame] = useState(null);
+  const [hasFrame, setHasFrame] = useState(false);
+  const containerRef = useRef(null);
+  const canvasRef = useRef(null);
+  const pendingBitmapRef = useRef(null);
+  const drawingRef = useRef(false);
 
-  const handleVideoData = useCallback((data) => {
-    if (data?.frame) {
-      setLocalFrame(`data:image/jpeg;base64,${data.frame}`);
+  const ensureCanvasSize = useCallback(() => {
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
+    const w = container.clientWidth || 0;
+    const h = container.clientHeight || 0;
+    if ((w && h) && (canvas.width !== w || canvas.height !== h)) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }, []);
+
+  useEffect(() => {
+    ensureCanvasSize();
+    const onResize = () => ensureCanvasSize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [ensureCanvasSize]);
+
+  const drawBitmap = useCallback((bitmap) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    ensureCanvasSize();
+    const ctx = canvas.getContext('2d');
+    const cw = canvas.width;
+    const ch = canvas.height;
+    const iw = bitmap.width;
+    const ih = bitmap.height;
+    // contain fit
+    const scale = Math.min(cw / iw, ch / ih);
+    const dw = Math.max(1, Math.floor(iw * scale));
+    const dh = Math.max(1, Math.floor(ih * scale));
+    const dx = Math.floor((cw - dw) / 2);
+    const dy = Math.floor((ch - dh) / 2);
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.drawImage(bitmap, dx, dy, dw, dh);
+    if (typeof bitmap.close === 'function') {
+      try { bitmap.close(); } catch (e) {}
+    }
+  }, [ensureCanvasSize]);
+
+  const scheduleDraw = useCallback(() => {
+    if (drawingRef.current) return;
+    drawingRef.current = true;
+    requestAnimationFrame(() => {
+      drawingRef.current = false;
+      const bmp = pendingBitmapRef.current;
+      if (bmp) {
+        pendingBitmapRef.current = null;
+        drawBitmap(bmp);
+      }
+    });
+  }, [drawBitmap]);
+
+  function base64ToBlob(b64, mime = 'image/jpeg') {
+    try {
+      const byteStr = atob(b64);
+      const len = byteStr.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = byteStr.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  const handleVideoData = useCallback(async (data) => {
+    if (!data?.frame) return;
+    const blob = base64ToBlob(data.frame, 'image/jpeg');
+    if (!blob) return;
+    try {
+      const bmp = await createImageBitmap(blob);
+      pendingBitmapRef.current = bmp;
+      scheduleDraw();
+      if (!hasFrame) setHasFrame(true);
       // Clear any prior transient video errors once frames are flowing
       onVideoError?.(null);
+    } catch (e) {
+      logger.warn('WebSocket video decode error:', e);
     }
-  }, [onVideoError]);
+  }, [scheduleDraw, hasFrame, onVideoError]);
 
   useEffect(() => {
     const ready = isStreaming && connectionStatus.connected && websocketService.isReady();
@@ -29,19 +108,11 @@ const VideoFeedPanel = React.memo(function VideoFeedPanel({
     return () => websocketService.unsubscribe('video');
   }, [isStreaming, connectionStatus.connected, handleVideoData]);
   return (
-    <div className="video-container" style={{ position: 'relative', width: '100%', height: '100%' }}>
+    <div ref={containerRef} className="video-container" style={{ position: 'relative', width: '100%', height: '100%' }}>
     {isStreaming && connectionStatus.connected ? (
           <>
-      {localFrame ? (
-              <img
-        src={localFrame}
-                alt="WebSocket video stream"
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                onError={(e) => {
-                  console.error('WebSocket video error:', e);
-                  onVideoError?.('WebSocket video display error.');
-                }}
-              />
+      {hasFrame ? (
+              <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', background: '#000' }} />
       ) : (
               <div style={{
                 width: '100%', height: '100%',

@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import logger from '../utils/logger';
 
 /**
  * useRepCounter
@@ -43,11 +44,7 @@ export default function useRepCounter({ initialTarget = 10 } = {}) {
     if (!phase) return;
     const prev = prevPhaseRef.current;
     // Debug: log incoming phase and previous phase
-    try {
-      // keep logs minimal
-      // eslint-disable-next-line no-console
-      console.log('[repCounter] onPhase()', { phase, prev, waitingForDown: waitingForDownRef.current, lastCountTime: lastCountTimeRef.current });
-    } catch (e) {}
+  logger.debug('[repCounter] onPhase()', { phase, prev, waitingForDown: waitingForDownRef.current, lastCountTime: lastCountTimeRef.current });
     if (phase === prev) return;
 
     const now = Date.now();
@@ -65,10 +62,7 @@ export default function useRepCounter({ initialTarget = 10 } = {}) {
         lastCountTimeRef.current = now;
         waitingForDownRef.current = true;
         sawDownRef.current = false; // consume the down event
-        try {
-          // eslint-disable-next-line no-console
-          console.log('[repCounter] counted rep, newCount ~ increment scheduled', { time: now });
-        } catch (e) {}
+  logger.debug('[repCounter] counted rep', { time: now });
       }
     }
 

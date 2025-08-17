@@ -34,12 +34,12 @@ function throttleLatest(fn, intervalMs) {
 const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStreaming, onMetrics }) {
   const [localData, setLocalData] = useState(null);
 
-  const keypointNames = [
+  const keypointNames = useMemo(() => [
     'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
     'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
     'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
     'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
-  ];
+  ], []);
 
   const toKeypointsData = useCallback((data) => {
     if (data?.poses && data.poses.length > 0) {
@@ -72,10 +72,7 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
     setLocalData(toKeypointsData(data));
   }, [toKeypointsData]);
 
-  const handlePoseDataThrottled = useMemo(
-    () => throttleLatest(handlePoseDataRaw, 150),
-    [handlePoseDataRaw]
-  );
+  const handlePoseDataThrottled = useMemo(() => throttleLatest(handlePoseDataRaw, 150), [handlePoseDataRaw]);
 
   useEffect(() => {
     const ready = isStreaming && websocketService.isReady();

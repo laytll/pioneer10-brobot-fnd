@@ -1,5 +1,6 @@
 import io from 'socket.io-client';
 import API_CONFIG from '../config/api';
+import logger from '../utils/logger';
 
 class WebSocketService {
   constructor() {
@@ -13,7 +14,7 @@ class WebSocketService {
   }
 
   connect() {
-    console.log('🔌 Connecting to WebSocket server at:', API_CONFIG.BASE_URL);
+    logger.info('🔌 Connecting to WebSocket server at:', API_CONFIG.BASE_URL);
     
     // Disconnect existing connection if any
     this.disconnect();
@@ -29,30 +30,31 @@ class WebSocketService {
 
     // Connection events
     this.socket.on('connect', () => {
-      console.log('✅ WebSocket connected successfully');
+      logger.info('✅ WebSocket connected successfully');
       this.isConnected = true;
       this.reconnectAttempts = 0;
       this.reconnectDelay = 1000; // Reset delay on successful connection
+  // New socket, no server-side subscriptions yet
   // New socket, no server-side subscriptions yet
   this._subscribed = { poses: false, video: false, combined: false };
       this.emit('connection_status', { connected: true });
     });
 
     this.socket.on('disconnect', (reason) => {
-      console.log('❌ WebSocket disconnected:', reason);
+      logger.warn('❌ WebSocket disconnected:', reason);
       this.isConnected = false;
-  // Reset subscription flags; listeners map will be cleared on disconnect()
-  this._subscribed = { poses: false, video: false, combined: false };
+      // Reset subscription flags; listeners map will be cleared on disconnect()
+      this._subscribed = { poses: false, video: false, combined: false };
       this.emit('connection_status', { connected: false, reason });
     });
 
     this.socket.on('connect_error', (error) => {
-      console.error('🔥 WebSocket connection error:', error.message);
+      logger.error('🔥 WebSocket connection error:', error.message);
       this.isConnected = false;
       this.reconnectAttempts++;
       
       if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-        console.error('❌ Maximum reconnection attempts reached');
+  logger.error('❌ Maximum reconnection attempts reached');
         this.emit('connection_error', { 
           error: 'Failed to connect after maximum attempts',
           attempts: this.reconnectAttempts 
@@ -64,7 +66,7 @@ class WebSocketService {
     });
 
     this.socket.on('status', (data) => {
-      console.log('📊 Server status:', data);
+      logger.debug('📊 Server status:', data);
     });
 
     return this.socket;
@@ -72,7 +74,7 @@ class WebSocketService {
 
   disconnect() {
     if (this.socket) {
-      console.log('🔌 Disconnecting WebSocket...');
+  logger.info('🔌 Disconnecting WebSocket...');
       this.socket.disconnect();
       this.socket = null;
       this.isConnected = false;
@@ -84,7 +86,7 @@ class WebSocketService {
   // Subscribe to pose updates (real-time keypoint data)
   subscribeToPoses(callback) {
     if (!this.socket) {
-      console.error('❌ WebSocket not connected - cannot subscribe to poses');
+  logger.error('❌ WebSocket not connected - cannot subscribe to poses');
       return;
     }
 
@@ -102,7 +104,7 @@ class WebSocketService {
       return;
     }
 
-    console.log('🔔 Subscribing to pose updates...');
+  logger.info('🔔 Subscribing to pose updates...');
     this.socket.emit('subscribe_poses');
     this.socket.on('pose_update', callback);
     this.socket.on('pose_data', callback);
@@ -113,7 +115,7 @@ class WebSocketService {
   // Subscribe to video updates (real-time video frames)
   subscribeToVideo(callback) {
     if (!this.socket) {
-      console.error('❌ WebSocket not connected - cannot subscribe to video');
+  logger.error('❌ WebSocket not connected - cannot subscribe to video');
       return;
     }
 
@@ -130,7 +132,7 @@ class WebSocketService {
       return;
     }
 
-    console.log('📹 Subscribing to video updates...');
+  logger.info('📹 Subscribing to video updates...');
     this.socket.emit('subscribe_video');
     this.socket.on('video_update', callback);
     this.socket.on('video_frame', callback);
@@ -141,7 +143,7 @@ class WebSocketService {
   // Subscribe to combined updates (both poses and video)
   subscribeToCombined(callback) {
     if (!this.socket) {
-      console.error('❌ WebSocket not connected - cannot subscribe to combined data');
+  logger.error('❌ WebSocket not connected - cannot subscribe to combined data');
       return;
     }
 
@@ -158,7 +160,7 @@ class WebSocketService {
       return;
     }
 
-    console.log('🔔📹 Subscribing to combined updates...');
+  logger.info('🔔📹 Subscribing to combined updates...');
     this.socket.emit('subscribe_combined');
     this.socket.on('combined_update', callback);
     this.socket.on('combined_data', callback);
@@ -187,19 +189,19 @@ class WebSocketService {
           this.socket.off('combined_data', callback);
           break;
         default:
-          console.warn(`Unknown event type: ${eventType}`);
+          logger.warn(`Unknown event type: ${eventType}`);
           break;
       }
       
       this.listeners.delete(eventType);
-      console.log(`🔕 Unsubscribed from ${eventType} updates`);
+  logger.info(`🔕 Unsubscribed from ${eventType} updates`);
     }
   if (eventType in this._subscribed) this._subscribed[eventType] = false;
   }
 
   // Clean up all subscriptions
   unsubscribeAll() {
-    console.log('🔕 Unsubscribing from all WebSocket events...');
+  logger.info('🔕 Unsubscribing from all WebSocket events...');
     
     // eslint-disable-next-line no-unused-vars
     for (const [eventType, callback] of this.listeners) {

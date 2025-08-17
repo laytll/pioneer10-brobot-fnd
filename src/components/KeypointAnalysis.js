@@ -1,4 +1,5 @@
-import React, { useMemo, useEffect } from 'react';
+import React, { useMemo, useEffect, useRef } from 'react';
+import logger from '../utils/logger';
 import { BarChart3 } from 'lucide-react';
 import { calculateArmAngles, filterKeypoints, getRangePhaseFromKeypoints } from '../utils/poseCalculations';
 import useRepCounter from '../hooks/useRepCounter';
@@ -13,6 +14,23 @@ import RepCounter from './RepCounter';
 export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press', repController: externalRepController = null, onPhaseComputed = null, onMetricsComputed = null }) {
   const internalController = useRepCounter({ initialTarget: 10 });
   const repController = externalRepController || internalController;
+
+  // Keep latest callbacks and rep onPhase in refs so effect deps don't retrigger every render
+  const onPhaseCbRef = useRef(onPhaseComputed);
+  const onMetricsCbRef = useRef(onMetricsComputed);
+  const onPhaseHandlerRef = useRef(repController?.onPhase);
+
+  useEffect(() => {
+    onPhaseCbRef.current = onPhaseComputed;
+  }, [onPhaseComputed]);
+
+  useEffect(() => {
+    onMetricsCbRef.current = onMetricsComputed;
+  }, [onMetricsComputed]);
+
+  useEffect(() => {
+    onPhaseHandlerRef.current = repController?.onPhase;
+  }, [repController]);
 
   const processedData = useMemo(() => {
     if (!data || !data.keypoints || data.keypoints.length === 0) return null;
@@ -41,7 +59,7 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
   }, [data, exerciseType]);
 
   useEffect(() => {
-    if (!processedData || !repController) return;
+    if (!processedData) return;
 
     // Prefer the already-calculated phase from angles.rangeOfMotion if present
     let phase = null;
@@ -55,21 +73,21 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
       phase = getRangePhaseFromKeypoints(normalized, exerciseType);
     }
 
-    try {
-      // eslint-disable-next-line no-console
-      console.log('[KeypointAnalysis] computed phase ->', phase);
-    } catch (e) {}
+  logger.debug('[KeypointAnalysis] phase', phase);
 
-    if (typeof onPhaseComputed === 'function') {
-      try { onPhaseComputed(phase); } catch (e) {}
+    const phaseCb = onPhaseCbRef.current;
+    if (typeof phaseCb === 'function') {
+      try { phaseCb(phase); } catch (e) {}
     }
 
-    if (repController && typeof repController.onPhase === 'function') repController.onPhase(phase);
-  }, [processedData, exerciseType, repController, onPhaseComputed]);
+    const onPhaseFn = onPhaseHandlerRef.current;
+    if (typeof onPhaseFn === 'function') onPhaseFn(phase);
+  }, [processedData, exerciseType]);
 
   // Provide technical metrics (quality, avgConfidence) upward for bottom bar display
+  const lastMetricsRef = useRef(null);
   useEffect(() => {
-    if (!processedData || typeof onMetricsComputed !== 'function') return;
+    if (!processedData) return;
     const angles = processedData.angles || null;
     if (!angles) return;
     let avgConfidence = null;
@@ -80,10 +98,17 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
         avgConfidence = (angles.metrics.leftConfidenceSum + angles.metrics.rightConfidenceSum) / 6;
       }
     } catch (e) {}
-    try {
-      onMetricsComputed({ quality: angles.quality || null, avgConfidence });
-    } catch (e) {}
-  }, [processedData, onMetricsComputed]);
+    const nextMetrics = { quality: angles.quality || null, avgConfidence };
+    const prev = lastMetricsRef.current;
+    const changed = !prev || prev.quality !== nextMetrics.quality || prev.avgConfidence !== nextMetrics.avgConfidence;
+    if (changed) {
+      lastMetricsRef.current = nextMetrics;
+      const metricsCb = onMetricsCbRef.current;
+      if (typeof metricsCb === 'function') {
+        try { metricsCb(nextMetrics); } catch (e) {}
+      }
+    }
+  }, [processedData]);
 
   if (!processedData) {
     return (

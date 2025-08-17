@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import VideoFeedPanel from './VideoFeedPanel';
 import AnalysisPanel from './AnalysisPanel';
 import API_CONFIG from '../config/api';
 import websocketService from '../services/websocketService';
+import logger from '../utils/logger';
 
 const BrobotDashboard = ({ exerciseType }) => {
   // Track whether connection listeners have been attached to avoid duplicates
@@ -12,6 +13,14 @@ const BrobotDashboard = ({ exerciseType }) => {
   const [serverStatus, setServerStatus] = useState(null);
   const [connectionStatus, setConnectionStatus] = useState({ connected: false });
   const [analysisMetrics, setAnalysisMetrics] = useState({ quality: null, avgConfidence: null });
+  const updateAnalysisMetrics = useCallback((m) => {
+    const next = m || { quality: null, avgConfidence: null };
+    setAnalysisMetrics((prev) => {
+      if (!prev) return next;
+      if (prev.quality === next.quality && prev.avgConfidence === next.avgConfidence) return prev;
+      return next;
+    });
+  }, []);
   const handleVideoError = useCallback((msg) => setError(msg), []);
 
   const checkServerStatus = useCallback(async () => {
@@ -26,7 +35,7 @@ const BrobotDashboard = ({ exerciseType }) => {
         throw new Error(`Server returned ${response.status}`);
       }
     } catch (err) {
-      console.error('Error checking server status:', err);
+  logger.error('Error checking server status:', err);
       setError(`Cannot connect to server at ${API_CONFIG.BASE_URL}: ${err.message}`);
       setServerStatus(null);
       return false;
@@ -40,7 +49,7 @@ const BrobotDashboard = ({ exerciseType }) => {
       if (!websocketService.isReady()) websocketService.connect();
       return;
     }
-    console.log('🔌 Connecting to WebSocket...');
+  logger.info('🔌 Connecting to WebSocket...');
 
     websocketService.on('connection_status', (status) => {
       setConnectionStatus(status);
@@ -71,7 +80,7 @@ const BrobotDashboard = ({ exerciseType }) => {
   }, [connectWebSocket]);
 
   const startStream = async () => {
-    console.log('🚀 Starting WebSocket stream...');
+  logger.info('🚀 Starting WebSocket stream...');
     const serverOk = await checkServerStatus();
     if (!serverOk) {
       setError('Cannot connect to server - please check server status');
@@ -86,16 +95,16 @@ const BrobotDashboard = ({ exerciseType }) => {
 
     setIsStreaming(true);
     setError(null);
-    console.log('✅ WebSocket stream started successfully');
+  logger.info('✅ WebSocket stream started successfully');
   };
 
   const stopStream = () => {
-    console.log('🛑 Stopping WebSocket stream...');
+  logger.info('🛑 Stopping WebSocket stream...');
     setIsStreaming(false);
     // Children will handle their own unsubscriptions; ensure global cleanup
     websocketService.unsubscribe('video');
     websocketService.unsubscribe('poses');
-    console.log('✅ WebSocket stream stopped');
+  logger.info('✅ WebSocket stream stopped');
   };
 
   useEffect(() => {
@@ -105,7 +114,7 @@ const BrobotDashboard = ({ exerciseType }) => {
     checkServerStatus();
     return () => {
       // Cleanup on component unmount
-      console.log('🧹 Cleaning up BrobotDashboard component...');
+  logger.debug('🧹 Cleaning up BrobotDashboard component...');
       websocketService.unsubscribeAll();
       if (typeof websocketService.off === 'function') {
         websocketService.off('connection_status');
@@ -138,7 +147,7 @@ const BrobotDashboard = ({ exerciseType }) => {
             <AnalysisPanel
               exerciseType={exerciseType}
               isStreaming={isStreaming}
-              onMetrics={(m) => setAnalysisMetrics(m || { quality: null, avgConfidence: null })}
+              onMetrics={updateAnalysisMetrics}
             />
           </div>
         </div>
