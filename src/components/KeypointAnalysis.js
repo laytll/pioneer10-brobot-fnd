@@ -136,8 +136,6 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
   return (
     <div className="keypoint-analysis">
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <BarChart3 size={16} />
-        <strong>Angle Analysis</strong>
       </div>
 
   {/* Keep layout stable: integrate state messaging inside cards instead of a separate banner */}
@@ -146,25 +144,40 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
         <div style={{ flex: '1 1 240px', minWidth: 240 }}>
           {/* Always show score card to avoid jolt when data appears/disappears */}
           <div style={{ marginBottom: 16 }}>
-            <h4>Overall Form Score</h4>
             {(() => {
               const hasForm = !!formAssessment;
               const score = hasForm && typeof formAssessment.overallScore === 'number' ? formAssessment.overallScore : '—';
-              const borderColor = hasForm
-                ? (formAssessment.overallScore >= 80 ? '#4CAF50' : formAssessment.overallScore >= 60 ? '#FF9800' : '#F44336')
-                : '#ced4da';
+              // Choose card colors by level (green/yellow/red) or neutral when no data
+              let cardBg = '#f8f9fa';
+              let cardBorder = '#e9ecef';
+              let textColor = '#343a40';
+              if (hasForm) {
+                if (formAssessment.overallScore >= 80) {
+                  cardBg = '#d4edda'; // green
+                  cardBorder = '#c3e6cb';
+                  textColor = '#155724';
+                } else if (formAssessment.overallScore >= 60) {
+                  cardBg = '#fff3cd'; // yellow
+                  cardBorder = '#ffeeba';
+                  textColor = '#856404';
+                } else {
+                  cardBg = '#f8d7da'; // red
+                  cardBorder = '#f5c6cb';
+                  textColor = '#721c24';
+                }
+              }
               const title = ((formAssessment?.exerciseType || exerciseType || '')).replace('_', ' ').toUpperCase();
               const subtitle = noArms
                 ? '⚠️ No arms visible — showing defaults'
                 : (hasForm && formAssessment.hasCriticalIssue ? '⚠️ Critical issue detected' : 'Form assessment available');
               return (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{ width: 80, height: 80, borderRadius: 40, border: `4px solid ${borderColor}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, backgroundColor: cardBg, border: `1px solid ${cardBorder}`, borderRadius: 8, padding: 12 }}>
+                  <div style={{ width: 80, height: 80, borderRadius: 40, border: '2px solid #dee2e6', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, color: textColor }}>
                     {score}
                   </div>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 700 }}>{title}</div>
-                    <div style={{ color: '#666', marginTop: 6 }}>{subtitle}</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: textColor }}>{title}</div>
+                    <div style={{ color: textColor, opacity: 0.85, marginTop: 6 }}>{subtitle}</div>
                   </div>
                 </div>
               );
