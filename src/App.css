@@ -362,19 +362,6 @@
   75% { transform: translateX(3px); }
 }
 
-/* Navigation styles */
-.navigation {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 24px;
-  border-bottom: 2px solid #e9ecef;
-  padding-bottom: 16px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  padding: 16px;
-  backdrop-filter: blur(10px);
-}
-
 .nav-tab {
   transition: all 0.3s ease;
   border: 2px solid transparent;
