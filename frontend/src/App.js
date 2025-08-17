@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import KeypointAnalysis from './components/KeypointAnalysis';
-import Navigation from './components/Navigation';
 import VideoAnalysis from './components/VideoAnalysis';
 import './App.css';
 
@@ -43,8 +42,6 @@ function App() {
             </select>
           </div>
         </header>
-
-        <Navigation activeTab={activeTab} onTabChange={setActiveTab} />
 
         {activeTab === 'video' && (
           <VideoAnalysis exerciseType={exerciseType} />
