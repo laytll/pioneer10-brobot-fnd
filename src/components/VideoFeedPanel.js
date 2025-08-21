@@ -13,6 +13,7 @@ const VideoFeedPanel = React.memo(function VideoFeedPanel({
 }) {
   const CONFIDENCE_THRESHOLD = 0.5; // hide joints/bones below this score
   const [hasFrame, setHasFrame] = useState(false);
+  const [fps, setFps] = useState(0);
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const pendingFrameRef = useRef(null); // { bitmap, kps, mirrored }
@@ -24,6 +25,7 @@ const VideoFeedPanel = React.memo(function VideoFeedPanel({
   const lastCombinedFrameAtRef = useRef(0);
   const lastKnownMirroredRef = useRef(defaultMirrored);
   const videoFallbackActiveRef = useRef(false);
+  const fpsTimesRef = useRef([]);
 
   const ensureCanvasSize = useCallback(() => {
     const container = containerRef.current;
@@ -68,6 +70,14 @@ const VideoFeedPanel = React.memo(function VideoFeedPanel({
       ctx.strokeStyle = 'rgba(0, 200, 255, 0.6)';
       ctx.strokeRect(dx + 3, dy + 3, dw - 6, dh - 6);
       ctx.restore();
+    }
+    // Update FPS on new frames
+    if (isNewFrame) {
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      const times = fpsTimesRef.current;
+      times.push(now);
+      while (times.length && times[0] <= now - 1000) times.shift();
+      setFps(times.length);
     }
     // Save draw metrics for overlay mapping
     lastDrawInfoRef.current = { dx, dy, dw, dh, iw, ih };
@@ -368,13 +378,8 @@ const VideoFeedPanel = React.memo(function VideoFeedPanel({
               </div>
             )}
 
-            <div style={{ position: 'absolute', top: 10, left: 10, color: '#fff', fontSize: 12 }}>
-              {connectionStatus.connected ? '🟢 WebSocket LIVE' : '🔴 Waiting'}
-              <div style={{ opacity: 0.6 }}>meta: {metasSeenRef.current} | frames: {framesDecodedRef.current}</div>
-              <div style={{ opacity: 0.6 }}>
-                meta: {metasSeenRef.current} | frames: {framesDecodedRef.current} | t: {statsTick}
-                <div>sig: {lastFrameSigRef.current ? String(lastFrameSigRef.current).slice(-18) : '-'}</div>
-              </div>
+            <div style={{ position: 'absolute', top: 10, left: 10, color: '#fff', fontSize: 12, background: 'rgba(0,0,0,0.45)', padding: '4px 8px', borderRadius: 6 }}>
+              {connectionStatus.connected ? '🟢' : '🔴'} {fps > 0 ? `${fps} fps` : '— fps'}
             </div>
           </>
         ) : (
