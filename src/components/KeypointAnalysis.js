@@ -187,12 +187,19 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
           <div style={{ backgroundColor: '#f8f9fa', padding: 12, borderRadius: 8, border: '1px solid #e9ecef' }}>
             <h4 style={{ marginTop: 0 }}>Range of Motion</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ background: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dee2e6', textAlign: 'center' }}>
-                <div style={{ fontSize: 12, color: '#666' }}>Overall</div>
-                <div style={{ fontSize: 20, fontWeight: 700, color: rom.overall.color }}>{rom.overall.emoji}</div>
-                <div style={{ fontSize: 12, color: '#666' }}>{rom.overall.phase.replace('_', ' ')}</div>
-                <div style={{ fontSize: 12, color: '#666', marginTop: 6 }}>{rom.overall.description}</div>
-              </div>
+              {(() => {
+                const phase = (rom && rom.overall && rom.overall.phase) ? rom.overall.phase : 'unknown';
+                const isUp = phase === 'at_up_rep';
+                const isDown = phase === 'at_low_rep';
+        const bg = isUp ? '#28a745' : isDown ? '#fd7e14' : '#fff';
+        const text = isUp || isDown ? '#fff' : '#222';
+        const phaseText = (phase || '').replace('_', ' ');
+                return (
+                  <div style={{ background: bg, padding: 12, borderRadius: 8, border: '1px solid #dee2e6', textAlign: 'center' }}>
+          <div style={{ fontSize: 24, fontWeight: 800, color: text, letterSpacing: 0.5 }}>{phaseText}</div>
+                  </div>
+                );
+              })()}
 
               <div style={{ background: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dee2e6', textAlign: 'center' }}>
                 <div style={{ fontSize: 12, color: '#666' }}>Avg Angle</div>
@@ -203,6 +210,7 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
                 <div style={{ fontSize: 12, color: '#666' }}>Asymmetry</div>
                 <div style={{ fontSize: 20, fontWeight: 700, color: '#555' }}>{rom.asymmetry ? rom.asymmetry + '°' : '—'}</div>
               </div>
+              {/* Tips hidden for now */}
             </div>
           </div>
 
