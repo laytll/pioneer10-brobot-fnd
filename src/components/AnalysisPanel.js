@@ -90,7 +90,7 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
 
   useEffect(() => {
     if (!isStreaming) {
-      websocketService.unsubscribe('poses');
+      websocketService.unsubscribe('combined');
       return () => websocketService.unsubscribe('poses');
     }
 
@@ -100,7 +100,7 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
     const attempt = () => {
       if (!active) return;
       if (websocketService.isReady()) {
-        websocketService.subscribeToPoses(handlePoseDataThrottled);
+        websocketService.subscribeToCombined(handlePoseDataThrottled);
       } else {
         retryTimer = setTimeout(attempt, 200);
       }
@@ -111,7 +111,7 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
     return () => {
       active = false;
       if (retryTimer) clearTimeout(retryTimer);
-      websocketService.unsubscribe('poses');
+      websocketService.unsubscribe('combined');
     };
   }, [isStreaming, handlePoseDataThrottled]);
   return (

@@ -102,8 +102,7 @@ const BrobotDashboard = ({ exerciseType }) => {
   logger.info('🛑 Stopping WebSocket stream...');
     setIsStreaming(false);
     // Children will handle their own unsubscriptions; ensure global cleanup
-    websocketService.unsubscribe('video');
-    websocketService.unsubscribe('poses');
+    websocketService.unsubscribe('combined');
   logger.info('✅ WebSocket stream stopped');
   };
 
