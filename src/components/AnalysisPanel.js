@@ -42,24 +42,38 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
   ], []);
 
   const toKeypointsData = useCallback((data) => {
-    if (data?.poses && data.poses.length > 0) {
-      const personData = data.poses[0];
-      const keypointArray = new Array(17);
-      for (let i = 0; i < 17; i++) {
-        const name = keypointNames[i];
-        const kp = personData.keypoints?.[name];
-        keypointArray[i] = kp ? [kp.x, kp.y, kp.confidence] : [0, 0, 0];
+    // New raw meta passthrough shape: data.meta.{task}.keypoints => [N,17,3]
+    if (data?.meta && typeof data.meta === 'object') {
+      const meta = data.meta;
+      const task = meta.master_detections
+        ? 'master_detections'
+        : Object.keys(meta).find(k => Array.isArray(meta[k]?.keypoints));
+      if (task) {
+        const taskMeta = meta[task];
+        const kpAll = Array.isArray(taskMeta.keypoints) ? taskMeta.keypoints : [];
+        const boxes = Array.isArray(taskMeta.boxes) ? taskMeta.boxes : null;
+        const scores = Array.isArray(taskMeta.scores) ? taskMeta.scores : null;
+        // Choose person index: highest score if available, else 0
+        let idx = 0;
+        if (Array.isArray(scores) && scores.length === kpAll.length && scores.length > 0) {
+          let max = -Infinity;
+          for (let i = 0; i < scores.length; i++) {
+            if (scores[i] > max) { max = scores[i]; idx = i; }
+          }
+        }
+        const selected = kpAll.length > 0 ? kpAll[idx] : null; // [17,3]
+        return {
+          success: true,
+          keypoints: selected ? [selected] : [],
+          keypoint_names: keypointNames,
+          people_detected: kpAll.length,
+          detection_confidence: Array.isArray(scores) ? scores[idx] : undefined,
+          bbox: Array.isArray(boxes) ? boxes[idx] : undefined,
+          timestamp: data.timestamp
+        };
       }
-      return {
-        success: true,
-        keypoints: [keypointArray],
-        keypoint_names: keypointNames,
-        people_detected: data.people_detected ?? 1,
-        detection_confidence: personData.confidence,
-        bbox: personData.bbox,
-        timestamp: data.timestamp
-      };
     }
+
     return {
       success: true,
       keypoints: [],
@@ -75,12 +89,30 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
   const handlePoseDataThrottled = useMemo(() => throttleLatest(handlePoseDataRaw, 150), [handlePoseDataRaw]);
 
   useEffect(() => {
-    const ready = isStreaming && websocketService.isReady();
-    if (ready) {
-      websocketService.subscribeToPoses(handlePoseDataThrottled);
+    if (!isStreaming) {
+      websocketService.unsubscribe('poses');
       return () => websocketService.unsubscribe('poses');
     }
-    return () => websocketService.unsubscribe('poses');
+
+    let active = true;
+    let retryTimer;
+
+    const attempt = () => {
+      if (!active) return;
+      if (websocketService.isReady()) {
+        websocketService.subscribeToPoses(handlePoseDataThrottled);
+      } else {
+        retryTimer = setTimeout(attempt, 200);
+      }
+    };
+
+    attempt();
+
+    return () => {
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      websocketService.unsubscribe('poses');
+    };
   }, [isStreaming, handlePoseDataThrottled]);
   return (
     <div className="panel">
