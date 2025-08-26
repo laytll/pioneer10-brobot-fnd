@@ -24,7 +24,6 @@ const VideoFeedPanel = React.memo(function VideoFeedPanel({
   const lastCombinedMetaAtRef = useRef(0);
   const lastCombinedFrameAtRef = useRef(0);
   const lastKnownMirroredRef = useRef(defaultMirrored);
-  const videoFallbackActiveRef = useRef(false);
   const fpsTimesRef = useRef([]);
 
   const ensureCanvasSize = useCallback(() => {
@@ -278,7 +277,6 @@ const VideoFeedPanel = React.memo(function VideoFeedPanel({
 
   const framesDecodedRef = useRef(0);
   const metasSeenRef = useRef(0);
-  const [statsTick, setStatsTick] = useState(0);
 
   const handleCombined = useCallback(async (data) => {
     try {
@@ -344,14 +342,10 @@ const VideoFeedPanel = React.memo(function VideoFeedPanel({
           scheduleDraw();
         }
       }
-      // trigger lightweight state tick for debug overlay
-      if ((metasSeenRef.current + framesDecodedRef.current) % 5 === 0) {
-        setStatsTick((t) => (t + 1) % 1000000);
-      }
     } catch (e) {
       logger.warn('Combined handler error:', e);
     }
-  }, [hasFrame, onVideoError, scheduleDraw]);
+  }, [hasFrame, onVideoError, scheduleDraw, defaultMirrored]);
 
   useEffect(() => {
     const ready = isStreaming && connectionStatus.connected && websocketService.isReady();
