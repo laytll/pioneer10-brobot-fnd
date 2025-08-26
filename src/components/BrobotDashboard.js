@@ -4,6 +4,7 @@ import AnalysisPanel from './AnalysisPanel';
 import API_CONFIG from '../config/api';
 import websocketService from '../services/websocketService';
 import logger from '../utils/logger';
+import { usePageVisibility } from '../hooks/usePageVisibility'; // Import the new hook
 
 const BrobotDashboard = ({ exerciseType }) => {
   // Track whether connection listeners have been attached to avoid duplicates
@@ -16,6 +17,9 @@ const BrobotDashboard = ({ exerciseType }) => {
   // Updated state to hold the new, richer analysis object
   const [analysisMetrics, setAnalysisMetrics] = useState(null);
   
+  // Use the new hook to track page visibility
+  const isPageVisible = usePageVisibility();
+
   // Updated callback to simply store the entire metrics object
   const updateAnalysisMetrics = useCallback((metrics) => {
     setAnalysisMetrics(metrics);
@@ -98,13 +102,19 @@ const BrobotDashboard = ({ exerciseType }) => {
   logger.info('✅ WebSocket stream started successfully');
   };
 
-  const stopStream = () => {
-  logger.info('🛑 Stopping WebSocket stream...');
+  const stopStream = useCallback(() => {
+    logger.info('🛑 Stopping WebSocket stream...');
     setIsStreaming(false);
-    // Children will handle their own unsubscriptions; ensure global cleanup
-    websocketService.unsubscribe('combined');
-  logger.info('✅ WebSocket stream stopped');
-  };
+    // Children will handle their own unsubscriptions
+  }, []);
+
+  // Effect to automatically stop the stream when the page is hidden
+  useEffect(() => {
+    if (!isPageVisible && isStreaming) {
+      logger.warn('Tab is hidden, automatically stopping stream to save resources.');
+      stopStream();
+    }
+  }, [isPageVisible, isStreaming, stopStream]);
 
   useEffect(() => {
     // Initialize WebSocket connection on component mount
