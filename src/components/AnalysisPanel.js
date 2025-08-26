@@ -90,30 +90,19 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
 
   useEffect(() => {
     if (!isStreaming) {
-      websocketService.unsubscribe('combined');
-      return () => websocketService.unsubscribe('poses');
+      websocketService.unsubscribe('combined', handlePoseDataThrottled);
+      return;
     }
 
-    let active = true;
-    let retryTimer;
-
-    const attempt = () => {
-      if (!active) return;
-      if (websocketService.isReady()) {
-        websocketService.subscribeToCombined(handlePoseDataThrottled);
-      } else {
-        retryTimer = setTimeout(attempt, 200);
-      }
-    };
-
-    attempt();
+    console.log('AnalysisPanel: Subscribing to combined stream.');
+    websocketService.subscribe('combined', handlePoseDataThrottled);
 
     return () => {
-      active = false;
-      if (retryTimer) clearTimeout(retryTimer);
-      websocketService.unsubscribe('combined');
+      console.log('AnalysisPanel: Unsubscribing from combined stream.');
+      websocketService.unsubscribe('combined', handlePoseDataThrottled);
     };
   }, [isStreaming, handlePoseDataThrottled]);
+
   return (
     <div className="panel">
       <h2>Brobot 🤖 AI Gym Buddy 💪</h2>

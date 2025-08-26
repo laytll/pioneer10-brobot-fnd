@@ -280,86 +280,88 @@ const VideoFeedPanel = React.memo(function VideoFeedPanel({
   const metasSeenRef = useRef(0);
   const [statsTick, setStatsTick] = useState(0);
 
+  const handleCombined = useCallback(async (data) => {
+    try {
+      metasSeenRef.current += 1;
+      const meta = data?.meta;
+      let selectedKps = null;
+      if (meta && typeof meta === 'object') {
+        const task = meta.master_detections ? 'master_detections' : Object.keys(meta).find(k => Array.isArray(meta[k]?.keypoints));
+        if (task) {
+          const kpAll = Array.isArray(meta[task].keypoints) ? meta[task].keypoints : [];
+          const scores = Array.isArray(meta[task].scores) ? meta[task].scores : null;
+          let idx = 0;
+          if (scores && scores.length === kpAll.length && scores.length > 0) {
+            let max = -Infinity;
+            for (let i = 0; i < scores.length; i++) { if (scores[i] > max) { max = scores[i]; idx = i; } }
+          }
+          selectedKps = kpAll.length ? kpAll[idx] : null;
+        }
+      }
+      latestCombinedKpsRef.current = selectedKps;
+      lastCombinedMetaAtRef.current = Date.now();
+
+      // Prefer server-provided mirrored flag, else default
+      const mirrored = typeof data?.mirrored === 'boolean' ? data.mirrored : defaultMirrored;
+      lastKnownMirroredRef.current = mirrored;
+
+      // Try base64 first, then binary. Honor explicit format hint when present.
+      let blob = null;
+      const fmt = typeof data?.format === 'string' ? data.format.toLowerCase() : '';
+      const b64 = extractBase64Frame(data);
+      if (b64 && (fmt.includes('base64') || fmt === '' || fmt.includes('jpeg'))) {
+        blob = base64ToBlob(b64, 'image/jpeg');
+      }
+      if (!blob) {
+        const bin = extractBinaryFrame(data);
+        if (bin) blob = new Blob([bin], { type: 'image/jpeg' });
+      }
+      if (blob) {
+        // better duplicate signature based on content slices
+        lastFrameSigRef.current = await computeBlobSignature(blob);
+
+        const bmp = await toImageBitmap(blob);
+        if (bmp) {
+          // Update retained canvas for meta-only redraws
+          const sc = sourceCanvasRef.current || (sourceCanvasRef.current = document.createElement('canvas'));
+          sc.width = bmp.width; sc.height = bmp.height;
+          const scx = sc.getContext('2d');
+          scx.drawImage(bmp, 0, 0);
+
+          // Draw live using the freshly decoded ImageBitmap (smoother pipelines)
+          pendingFrameRef.current = { bitmap: bmp, kps: selectedKps, mirrored, isNewFrame: true };
+          scheduleDraw();
+          if (!hasFrame) setHasFrame(true);
+          onVideoError?.(null);
+          lastCombinedFrameAtRef.current = Date.now();
+          framesDecodedRef.current += 1;
+        }
+      } else {
+        // No frame in this combined message; if we have a retained source, redraw with new keypoints
+        const sc = sourceCanvasRef.current;
+        if (sc) {
+          pendingFrameRef.current = { bitmap: sc, kps: selectedKps, mirrored: lastKnownMirroredRef.current, isNewFrame: false };
+          scheduleDraw();
+        }
+      }
+      // trigger lightweight state tick for debug overlay
+      if ((metasSeenRef.current + framesDecodedRef.current) % 5 === 0) {
+        setStatsTick((t) => (t + 1) % 1000000);
+      }
+    } catch (e) {
+      logger.warn('Combined handler error:', e);
+    }
+  }, [hasFrame, onVideoError, scheduleDraw]);
+
   useEffect(() => {
     const ready = isStreaming && connectionStatus.connected && websocketService.isReady();
-    if (!ready) return () => websocketService.unsubscribe('combined');
+    if (!ready) {
+      return;
+    }
 
-    const handleCombined = async (data) => {
-      try {
-        metasSeenRef.current += 1;
-        const meta = data?.meta;
-        let selectedKps = null;
-        if (meta && typeof meta === 'object') {
-          const task = meta.master_detections ? 'master_detections' : Object.keys(meta).find(k => Array.isArray(meta[k]?.keypoints));
-          if (task) {
-            const kpAll = Array.isArray(meta[task].keypoints) ? meta[task].keypoints : [];
-            const scores = Array.isArray(meta[task].scores) ? meta[task].scores : null;
-            let idx = 0;
-            if (scores && scores.length === kpAll.length && scores.length > 0) {
-              let max = -Infinity;
-              for (let i = 0; i < scores.length; i++) { if (scores[i] > max) { max = scores[i]; idx = i; } }
-            }
-            selectedKps = kpAll.length ? kpAll[idx] : null;
-          }
-        }
-        latestCombinedKpsRef.current = selectedKps;
-        lastCombinedMetaAtRef.current = Date.now();
-
-        // Prefer server-provided mirrored flag, else default
-        const mirrored = typeof data?.mirrored === 'boolean' ? data.mirrored : defaultMirrored;
-        lastKnownMirroredRef.current = mirrored;
-
-        // Try base64 first, then binary. Honor explicit format hint when present.
-        let blob = null;
-        const fmt = typeof data?.format === 'string' ? data.format.toLowerCase() : '';
-        const b64 = extractBase64Frame(data);
-        if (b64 && (fmt.includes('base64') || fmt === '' || fmt.includes('jpeg'))) {
-          blob = base64ToBlob(b64, 'image/jpeg');
-        }
-        if (!blob) {
-          const bin = extractBinaryFrame(data);
-          if (bin) blob = new Blob([bin], { type: 'image/jpeg' });
-        }
-        if (blob) {
-          // better duplicate signature based on content slices
-          lastFrameSigRef.current = await computeBlobSignature(blob);
-
-          const bmp = await toImageBitmap(blob);
-          if (bmp) {
-            // Update retained canvas for meta-only redraws
-            const sc = sourceCanvasRef.current || (sourceCanvasRef.current = document.createElement('canvas'));
-            sc.width = bmp.width; sc.height = bmp.height;
-            const scx = sc.getContext('2d');
-            scx.drawImage(bmp, 0, 0);
-
-            // Draw live using the freshly decoded ImageBitmap (smoother pipelines)
-            pendingFrameRef.current = { bitmap: bmp, kps: selectedKps, mirrored, isNewFrame: true };
-            scheduleDraw();
-            if (!hasFrame) setHasFrame(true);
-            onVideoError?.(null);
-            lastCombinedFrameAtRef.current = Date.now();
-            framesDecodedRef.current += 1;
-          }
-        } else {
-          // No frame in this combined message; if we have a retained source, redraw with new keypoints
-          const sc = sourceCanvasRef.current;
-          if (sc) {
-            pendingFrameRef.current = { bitmap: sc, kps: selectedKps, mirrored: lastKnownMirroredRef.current, isNewFrame: false };
-            scheduleDraw();
-          }
-        }
-        // trigger lightweight state tick for debug overlay
-        if ((metasSeenRef.current + framesDecodedRef.current) % 5 === 0) {
-          setStatsTick((t) => (t + 1) % 1000000);
-        }
-      } catch (e) {
-        logger.warn('Combined handler error:', e);
-      }
-    };
-
-    websocketService.subscribeToCombined(handleCombined);
+    websocketService.subscribe('combined', handleCombined);
     return () => websocketService.unsubscribe('combined', handleCombined);
-  }, [isStreaming, connectionStatus.connected, scheduleDraw, hasFrame, onVideoError]);
+  }, [isStreaming, connectionStatus.connected, handleCombined]);
 
   // Combined-only: no standalone video fallback
   return (

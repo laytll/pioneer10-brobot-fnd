@@ -9,8 +9,7 @@ class WebSocketService {
     this.reconnectAttempts = 0;
     this.maxReconnectAttempts = 5;
     this.reconnectDelay = 1000; // Start with 1 second
-  this.listeners = new Map(); // Store event listeners for cleanup
-  this._subscribed = { poses: false, video: false, combined: false };
+    this.listeners = new Map(); // Use a Map of Sets for multiple listeners per event
   }
 
   connect() {
@@ -34,17 +33,20 @@ class WebSocketService {
       this.isConnected = true;
       this.reconnectAttempts = 0;
       this.reconnectDelay = 1000; // Reset delay on successful connection
-  // New socket, no server-side subscriptions yet
-  // New socket, no server-side subscriptions yet
-  this._subscribed = { poses: false, video: false, combined: false };
+      
+      // Re-subscribe all active listeners
+      for (const [eventType] of this.listeners) {
+        if (this.listeners.get(eventType)?.size > 0) {
+          logger.info(`🔔 Re-subscribing to ${eventType} after reconnect.`);
+          this.socket.emit(`subscribe_${eventType}`);
+        }
+      }
       this.emit('connection_status', { connected: true });
     });
 
     this.socket.on('disconnect', (reason) => {
       logger.warn('❌ WebSocket disconnected:', reason);
       this.isConnected = false;
-      // Reset subscription flags; listeners map will be cleared on disconnect()
-      this._subscribed = { poses: false, video: false, combined: false };
       this.emit('connection_status', { connected: false, reason });
     });
 
@@ -78,138 +80,83 @@ class WebSocketService {
       this.socket.disconnect();
       this.socket = null;
       this.isConnected = false;
-  this._subscribed = { poses: false, video: false, combined: false };
-  this.listeners.clear();
+      // Do not clear listeners on disconnect, so they can be re-established on reconnect
     }
   }
 
-  // Subscribe to pose updates (real-time keypoint data)
-  subscribeToPoses(callback) {
+  /**
+   * Subscribe a callback to a specific event type.
+   * @param {string} eventType - The event to subscribe to (e.g., 'combined', 'poses', 'video').
+   * @param {Function} callback - The function to call when the event is received.
+   */
+  subscribe(eventType, callback) {
     if (!this.socket) {
-  logger.error('❌ WebSocket not connected - cannot subscribe to poses');
+      logger.error(`❌ WebSocket not connected - cannot subscribe to ${eventType}`);
       return;
     }
 
-    const existing = this.listeners.get('poses');
-    if (this._subscribed.poses) {
-      if (existing === callback) return; // already wired
-      // swap listeners without re-emitting subscribe
-      if (existing) {
-        this.socket.off('pose_update', existing);
-        this.socket.off('pose_data', existing);
-      }
-      this.socket.on('pose_update', callback);
-      this.socket.on('pose_data', callback);
-      this.listeners.set('poses', callback);
-      return;
+    if (!this.listeners.has(eventType)) {
+      this.listeners.set(eventType, new Set());
     }
 
-  logger.info('🔔 Subscribing to pose updates...');
-    this.socket.emit('subscribe_poses');
-    this.socket.on('pose_update', callback);
-    this.socket.on('pose_data', callback);
-    this.listeners.set('poses', callback);
-    this._subscribed.poses = true;
+    const listenerSet = this.listeners.get(eventType);
+
+    // If this is the first listener for this event type, send the subscription message to the server.
+    if (listenerSet.size === 0) {
+      logger.info(`🔔 Subscribing to ${eventType} updates...`);
+      this.socket.emit(`subscribe_${eventType}`);
+      
+      // Add a generic handler that distributes the event to all registered callbacks.
+      this.socket.on(`${eventType}_update`, (data) => {
+        this.listeners.get(eventType)?.forEach(cb => cb(data));
+      });
+      // Also handle the legacy 'data' event name for compatibility
+      this.socket.on(`${eventType}_data`, (data) => {
+        this.listeners.get(eventType)?.forEach(cb => cb(data));
+      });
+    }
+
+    // Add the new callback to the set.
+    listenerSet.add(callback);
+    logger.debug(`Added listener for ${eventType}. Total listeners: ${listenerSet.size}`);
   }
 
-  // Subscribe to video updates (real-time video frames)
-  subscribeToVideo(callback) {
-    if (!this.socket) {
-  logger.error('❌ WebSocket not connected - cannot subscribe to video');
-      return;
-    }
-
-    const existing = this.listeners.get('video');
-    if (this._subscribed.video) {
-      if (existing === callback) return;
-      if (existing) {
-        this.socket.off('video_update', existing);
-        this.socket.off('video_frame', existing);
-      }
-      this.socket.on('video_update', callback);
-      this.socket.on('video_frame', callback);
-      this.listeners.set('video', callback);
-      return;
-    }
-
-  logger.info('📹 Subscribing to video updates...');
-    this.socket.emit('subscribe_video');
-    this.socket.on('video_update', callback);
-    this.socket.on('video_frame', callback);
-    this.listeners.set('video', callback);
-    this._subscribed.video = true;
-  }
-
-  // Subscribe to combined updates (both poses and video)
-  subscribeToCombined(callback) {
-    if (!this.socket) {
-  logger.error('❌ WebSocket not connected - cannot subscribe to combined data');
-      return;
-    }
-
-    const existing = this.listeners.get('combined');
-    if (this._subscribed.combined) {
-      if (existing === callback) return;
-      if (existing) {
-        this.socket.off('combined_update', existing);
-        this.socket.off('combined_data', existing);
-      }
-      this.socket.on('combined_update', callback);
-      this.socket.on('combined_data', callback);
-      this.listeners.set('combined', callback);
-      return;
-    }
-
-  logger.info('🔔📹 Subscribing to combined updates...');
-    this.socket.emit('subscribe_combined');
-    this.socket.on('combined_update', callback);
-    this.socket.on('combined_data', callback);
-    this.listeners.set('combined', callback);
-    this._subscribed.combined = true;
-  }
-
-  // Unsubscribe from specific event type
-  unsubscribe(eventType) {
+  /**
+   * Unsubscribe a callback from a specific event type.
+   * @param {string} eventType - The event to unsubscribe from.
+   * @param {Function} callback - The specific callback to remove.
+   */
+  unsubscribe(eventType, callback) {
     if (!this.socket) return;
 
-    const callback = this.listeners.get(eventType);
-    if (callback) {
-      // Remove the specific listeners
-      switch (eventType) {
-        case 'poses':
-          this.socket.off('pose_update', callback);
-          this.socket.off('pose_data', callback);
-          break;
-        case 'video':
-          this.socket.off('video_update', callback);
-          this.socket.off('video_frame', callback);
-          break;
-        case 'combined':
-          this.socket.off('combined_update', callback);
-          this.socket.off('combined_data', callback);
-          break;
-        default:
-          logger.warn(`Unknown event type: ${eventType}`);
-          break;
-      }
-      
-      this.listeners.delete(eventType);
-  logger.info(`🔕 Unsubscribed from ${eventType} updates`);
+    const listenerSet = this.listeners.get(eventType);
+    if (!listenerSet || !listenerSet.has(callback)) {
+      return; // Nothing to do
     }
-  if (eventType in this._subscribed) this._subscribed[eventType] = false;
+
+    // Remove the callback from the set.
+    listenerSet.delete(callback);
+    logger.debug(`Removed listener for ${eventType}. Remaining listeners: ${listenerSet.size}`);
+
+    // If this was the last listener for this event, unsubscribe from the server.
+    if (listenerSet.size === 0) {
+      logger.info(`🔕 Unsubscribing from ${eventType} updates as there are no more listeners.`);
+      this.socket.emit(`unsubscribe_${eventType}`);
+      this.socket.off(`${eventType}_update`);
+      this.socket.off(`${eventType}_data`);
+      this.listeners.delete(eventType);
+    }
   }
 
   // Clean up all subscriptions
   unsubscribeAll() {
-  logger.info('🔕 Unsubscribing from all WebSocket events...');
-    
-    // eslint-disable-next-line no-unused-vars
-    for (const [eventType, callback] of this.listeners) {
-      this.unsubscribe(eventType);
+    logger.info('🔕 Unsubscribing from all WebSocket events...');
+    for (const eventType of this.listeners.keys()) {
+      this.socket.emit(`unsubscribe_${eventType}`);
+      this.socket.off(`${eventType}_update`);
+      this.socket.off(`${eventType}_data`);
     }
-    
     this.listeners.clear();
-  this._subscribed = { poses: false, video: false, combined: false };
   }
 
   // Generic event emitter for internal events
