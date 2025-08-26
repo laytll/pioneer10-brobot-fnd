@@ -12,15 +12,15 @@ const BrobotDashboard = ({ exerciseType }) => {
   const [error, setError] = useState(null);
   const [serverStatus, setServerStatus] = useState(null);
   const [connectionStatus, setConnectionStatus] = useState({ connected: false });
-  const [analysisMetrics, setAnalysisMetrics] = useState({ quality: null, avgConfidence: null });
-  const updateAnalysisMetrics = useCallback((m) => {
-    const next = m || { quality: null, avgConfidence: null };
-    setAnalysisMetrics((prev) => {
-      if (!prev) return next;
-      if (prev.quality === next.quality && prev.avgConfidence === next.avgConfidence) return prev;
-      return next;
-    });
+  
+  // Updated state to hold the new, richer analysis object
+  const [analysisMetrics, setAnalysisMetrics] = useState(null);
+  
+  // Updated callback to simply store the entire metrics object
+  const updateAnalysisMetrics = useCallback((metrics) => {
+    setAnalysisMetrics(metrics);
   }, []);
+
   const handleVideoError = useCallback((msg) => setError(msg), []);
 
   const checkServerStatus = useCallback(async () => {
@@ -265,8 +265,8 @@ const BrobotDashboard = ({ exerciseType }) => {
             )}
           </div>
 
-          {/* Technical details from analysis */}
-          {(analysisMetrics.quality || analysisMetrics.avgConfidence != null) && (
+          {/* Technical details from analysis - Updated to show new metrics */}
+          {analysisMetrics && (
             <div
               style={{
                 backgroundColor: '#f1f3f5',
@@ -275,12 +275,13 @@ const BrobotDashboard = ({ exerciseType }) => {
                 borderRadius: 6,
                 border: '1px solid #e9ecef',
                 fontSize: 12,
+                fontWeight: 'bold',
               }}
             >
-              {analysisMetrics.quality && <span>Quality: {analysisMetrics.quality}</span>}
+              {analysisMetrics.formScore != null && <span>Form Score: {analysisMetrics.formScore}</span>}
               {analysisMetrics.avgConfidence != null && (
-                <span style={{ marginLeft: 8 }}>
-                  Avg Conf: {analysisMetrics.avgConfidence.toFixed(2)}
+                <span style={{ marginLeft: 8, fontWeight: 'normal', color: '#6c757d' }}>
+                  (Conf: {analysisMetrics.avgConfidence.toFixed(2)})
                 </span>
               )}
             </div>

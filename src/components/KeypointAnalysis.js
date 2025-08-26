@@ -1,7 +1,7 @@
 import React, { useMemo, useEffect, useRef } from 'react';
 import logger from '../utils/logger';
 import { BarChart3 } from 'lucide-react';
-import { calculateArmAngles, filterKeypoints, getRangePhaseFromKeypoints } from '../utils/poseCalculations';
+import { analyzePose } from '../utils/poseCalculations'; // Import the new orchestrator
 import useRepCounter from '../hooks/useRepCounter';
 import RepCounter from './RepCounter';
 
@@ -38,42 +38,24 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
     let keypoints = data.keypoints;
     // Normalize format: sometimes keypoints is [people], sometimes a single person array
     if (Array.isArray(keypoints) && keypoints.length > 0 && Array.isArray(keypoints[0])) {
-      if (keypoints[0].length !== 3) {
-        keypoints = keypoints[0];
-      }
-    } else return null;
-
-    const keypointNames = data.keypoint_names || [
-      'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
-      'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
-      'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
-      'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
-    ];
+      keypoints = keypoints[0];
+    }
 
     if (!Array.isArray(keypoints) || keypoints.length === 0) return null;
 
-    const filtered = filterKeypoints(keypoints, keypointNames);
-    const angles = calculateArmAngles(keypoints, exerciseType);
+    // The new `analyzePose` function is now the single source of truth for all calculations.
+    const analysis = analyzePose(keypoints, exerciseType);
 
-    return { keypoints: filtered.keypoints, names: filtered.names, angles, originalData: data };
+    return { analysis, originalData: data };
   }, [data, exerciseType]);
 
   useEffect(() => {
-    if (!processedData) return;
+    if (!processedData || !processedData.analysis) return;
 
-    // Prefer the already-calculated phase from angles.rangeOfMotion if present
-    let phase = null;
-    if (processedData.angles && processedData.angles.rangeOfMotion && processedData.angles.rangeOfMotion.overall) {
-      phase = processedData.angles.rangeOfMotion.overall.phase;
-    }
-
-    // Fallback: use the normalized keypoints that we stored on processedData (not originalData)
-    if (!phase) {
-      const normalized = processedData.keypoints || null;
-      phase = getRangePhaseFromKeypoints(normalized, exerciseType);
-    }
-
-  logger.debug('[KeypointAnalysis] phase', phase);
+    // Extract the overall phase from the new analysis object.
+    const phase = processedData.analysis.phases.overall?.key || null;
+    
+    logger.debug('[KeypointAnalysis] phase', phase);
 
     const phaseCb = onPhaseCbRef.current;
     if (typeof phaseCb === 'function') {
@@ -82,35 +64,38 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
 
     const onPhaseFn = onPhaseHandlerRef.current;
     if (typeof onPhaseFn === 'function') onPhaseFn(phase);
-  }, [processedData, exerciseType]);
+  }, [processedData]);
 
   // Provide technical metrics (quality, avgConfidence) upward for bottom bar display
   const lastMetricsRef = useRef(null);
   useEffect(() => {
-    if (!processedData) return;
-    const angles = processedData.angles || null;
-    if (!angles) return;
-    let avgConfidence = null;
-    try {
-      if (angles.metrics &&
-          typeof angles.metrics.leftConfidenceSum === 'number' &&
-          typeof angles.metrics.rightConfidenceSum === 'number') {
-        avgConfidence = (angles.metrics.leftConfidenceSum + angles.metrics.rightConfidenceSum) / 6;
-      }
-    } catch (e) {}
-    const nextMetrics = { quality: angles.quality || null, avgConfidence };
-    const prev = lastMetricsRef.current;
-    const changed = !prev || prev.quality !== nextMetrics.quality || prev.avgConfidence !== nextMetrics.avgConfidence;
-    if (changed) {
-      lastMetricsRef.current = nextMetrics;
+    if (!processedData || !processedData.analysis) return;
+    
+    const { analysis } = processedData;
+    const { quality, scores } = analysis;
+
+    // Calculate average confidence from the original data if needed, or it could be added to analyzePose.
+    let avgConfidence = data.detection_confidence || 0;
+
+    const metrics = {
+      quality: quality,
+      avgConfidence: avgConfidence,
+      formScore: scores.form,
+    };
+
+    // Debounce metrics update to avoid flooding consumers
+    if (JSON.stringify(metrics) !== JSON.stringify(lastMetricsRef.current)) {
+      lastMetricsRef.current = metrics;
       const metricsCb = onMetricsCbRef.current;
       if (typeof metricsCb === 'function') {
-        try { metricsCb(nextMetrics); } catch (e) {}
+        try { metricsCb(metrics); } catch (e) {}
       }
     }
-  }, [processedData]);
+  }, [processedData, data.detection_confidence]);
 
-  if (!processedData) {
+  const analysis = processedData?.analysis;
+
+  if (!analysis) {
     return (
       <div style={{ textAlign: 'center', color: '#6c757d', padding: '20px' }}>
         No keypoints detected.
@@ -118,111 +103,58 @@ export default function KeypointAnalysis({ data, exerciseType = 'shoulder_press'
     );
   }
 
-  const { angles } = processedData;
-  const formAssessment = angles ? angles.formAssessment : null;
-  const leftArm = angles ? angles.leftArm : null;
-  const rightArm = angles ? angles.rightArm : null;
-  const noArms = leftArm === null && rightArm === null;
+  const { angles, phases, scores } = analysis;
+  const overallPhaseName = phases.overall?.name || 'N/A';
+  const atUpRep = analysis.at_up_rep;
+  const atLowRep = analysis.at_low_rep;
 
-  const rom = (angles && angles.rangeOfMotion) ? angles.rangeOfMotion : {
-    overall: { phase: 'no_data', description: 'No arms visible for analysis', color: '#6c757d', emoji: '❓' },
-    left: { phase: 'no_data', name: 'No Data', isValid: false },
-    right: { phase: 'no_data', name: 'No Data', isValid: false },
-    asymmetry: 0,
-    isSymmetric: false,
-    avgAngle: null
+  const getPhaseColor = () => {
+    if (atUpRep) return 'bg-green-500 text-white';
+    if (atLowRep) return 'bg-orange-500 text-white';
+    return 'bg-gray-200 text-gray-800';
   };
 
   return (
-    <div className="keypoint-analysis">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-      </div>
-
-  {/* Keep layout stable: integrate state messaging inside cards instead of a separate banner */}
-
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <div style={{ flex: '1 1 240px', minWidth: 240 }}>
-          {/* Always show score card to avoid jolt when data appears/disappears */}
-          <div style={{ marginBottom: 16 }}>
-            {(() => {
-              const hasForm = !!formAssessment;
-              const score = hasForm && typeof formAssessment.overallScore === 'number' ? formAssessment.overallScore : '—';
-              // Choose card colors by level (green/yellow/red) or neutral when no data
-              let cardBg = '#f8f9fa';
-              let cardBorder = '#e9ecef';
-              let textColor = '#343a40';
-              if (hasForm) {
-                if (formAssessment.overallScore >= 80) {
-                  cardBg = '#d4edda'; // green
-                  cardBorder = '#c3e6cb';
-                  textColor = '#155724';
-                } else if (formAssessment.overallScore >= 60) {
-                  cardBg = '#fff3cd'; // yellow
-                  cardBorder = '#ffeeba';
-                  textColor = '#856404';
-                } else {
-                  cardBg = '#f8d7da'; // red
-                  cardBorder = '#f5c6cb';
-                  textColor = '#721c24';
-                }
-              }
-              const title = ((formAssessment?.exerciseType || exerciseType || '')).replace('_', ' ').toUpperCase();
-              const subtitle = noArms
-                ? '⚠️ No arms visible — showing defaults'
-                : (hasForm && formAssessment.hasCriticalIssue ? '⚠️ Critical issue detected' : 'Form assessment available');
-              return (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, backgroundColor: cardBg, border: `1px solid ${cardBorder}`, borderRadius: 8, padding: 12 }}>
-                  <div style={{ width: 80, height: 80, borderRadius: 40, border: '2px solid #dee2e6', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, color: textColor }}>
-                    {score}
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: textColor }}>{title}</div>
-                    <div style={{ color: textColor, opacity: 0.85, marginTop: 6 }}>{subtitle}</div>
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-
-          <div style={{ backgroundColor: '#f8f9fa', padding: 12, borderRadius: 8, border: '1px solid #e9ecef' }}>
-            <h4 style={{ marginTop: 0 }}>Range of Motion</h4>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {(() => {
-                const phase = (rom && rom.overall && rom.overall.phase) ? rom.overall.phase : 'unknown';
-                const isUp = phase === 'at_up_rep';
-                const isDown = phase === 'at_low_rep';
-        const bg = isUp ? '#28a745' : isDown ? '#fd7e14' : '#fff';
-        const text = isUp || isDown ? '#fff' : '#222';
-        const phaseText = (phase || '').replace('_', ' ');
-                return (
-                  <div style={{ background: bg, padding: 12, borderRadius: 8, border: '1px solid #dee2e6', textAlign: 'center' }}>
-          <div style={{ fontSize: 24, fontWeight: 800, color: text, letterSpacing: 0.5 }}>{phaseText}</div>
-                  </div>
-                );
-              })()}
-
-              <div style={{ background: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dee2e6', textAlign: 'center' }}>
-                <div style={{ fontSize: 12, color: '#666' }}>Avg Angle</div>
-                <div style={{ fontSize: 20, fontWeight: 700, color: '#007bff' }}>{rom.avgAngle ? rom.avgAngle + '°' : '—'}</div>
-              </div>
-
-              <div style={{ background: '#fff', padding: 12, borderRadius: 8, border: '1px solid #dee2e6', textAlign: 'center' }}>
-                <div style={{ fontSize: 12, color: '#666' }}>Asymmetry</div>
-                <div style={{ fontSize: 20, fontWeight: 700, color: '#555' }}>{rom.asymmetry ? rom.asymmetry + '°' : '—'}</div>
-              </div>
-              {/* Tips hidden for now */}
-            </div>
-          </div>
-
-          {/* Technical details moved to bottom bar via onMetricsComputed */}
+    <div className="keypoint-analysis p-4 space-y-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        
+        {/* Rep Counter */}
+        <div className="col-span-1 md:col-span-1">
+          <RepCounter controller={repController} />
         </div>
 
-        <div style={{ width: '100%' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 16 }}>
-            <RepCounter controller={repController} />
+        {/* Form Score */}
+        <div className="p-4 bg-gray-100 rounded-lg text-center">
+          <h3 className="text-lg font-semibold text-gray-700 mb-2">Overall Form Score</h3>
+          <p className="text-5xl font-bold text-blue-600">{scores.form}</p>
+        </div>
+
+        {/* Range of Motion */}
+        <div className={`p-4 rounded-lg text-center transition-colors duration-300 ${getPhaseColor()}`}>
+          <h3 className="text-lg font-semibold mb-2">Range of Motion</h3>
+          <p className="text-3xl font-bold">{overallPhaseName}</p>
+        </div>
+
+      </div>
+
+      {/* Technical Details */}
+      <div className="p-4 bg-gray-50 rounded-lg">
+        <h3 className="text-lg font-semibold text-gray-700 mb-3 flex items-center">
+          <BarChart3 className="mr-2" />
+          Technical Details
+        </h3>
+        <div className="grid grid-cols-2 gap-4 text-sm">
+          <div>
+            <p><strong>Left Arm Angle:</strong> {angles.left?.toFixed(1) ?? 'N/A'}</p>
+            <p><strong>Right Arm Angle:</strong> {angles.right?.toFixed(1) ?? 'N/A'}</p>
+          </div>
+          <div>
+            <p><strong>Symmetry Score:</strong> {scores.symmetry}</p>
+            <p><strong>Symmetry Diff:</strong> {analysis.quality.symmetry.diff?.toFixed(1) ?? 'N/A'}°</p>
           </div>
         </div>
       </div>
+
     </div>
   );
 }

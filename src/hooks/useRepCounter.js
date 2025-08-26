@@ -50,13 +50,13 @@ export default function useRepCounter({ initialTarget = 10 } = {}) {
     const now = Date.now();
 
     // Track that we've seen a low/down position (allow low -> motion -> up sequences)
-    if (phase === 'at_low_rep') {
+    if (phase === 'down_position') {
       sawDownRef.current = true;
       waitingForDownRef.current = false;
     }
 
     // If we reach the top and we previously saw a low, count the rep
-    if (phase === 'at_up_rep') {
+    if (phase === 'up_position') {
       if (sawDownRef.current && !waitingForDownRef.current && now - lastCountTimeRef.current > MIN_MS_BETWEEN_REPS) {
         setCount(c => c + 1);
         lastCountTimeRef.current = now;
