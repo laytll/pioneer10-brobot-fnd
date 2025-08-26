@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Simple WebSocket Test</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        body { font-family: sans-serif; margin: 1em; background-color: #f4f4f4; }
+        #status { padding: 8px; margin-bottom: 1em; border-radius: 4px; }
+        .connected { background-color: #aeffae; border: 1px solid #5f985f; }
+        .disconnected { background-color: #ffb6b6; border: 1px solid #a06262; }
+        img { max-width: 640px; border: 1px solid #ccc; display: block; margin-top: 1em; }
+        #info { margin-top: 1em; font-size: 1.2em; }
+        button { padding: 10px 15px; font-size: 1em; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h1>Simple WebSocket Test</h1>
+    
+    <div id="status" class="disconnected">Disconnected</div>
+    
+    <button id="subscribe-btn">Subscribe</button>
+    
+    <div id="info">
+        <span>People Detected: </span><b id="people">0</b>
+    </div>
+    
+    <img id="video" alt="Video stream will appear here" />
+
+    <script>
+        const socket = io('http://192.168.0.156:5000'); // Make sure this IP is correct
+        let isSubscribed = false;
+        
+        const statusDiv = document.getElementById('status');
+        const subscribeBtn = document.getElementById('subscribe-btn');
+        const videoElement = document.getElementById('video');
+        const peopleSpan = document.getElementById('people');
+
+        // Connection Events
+        socket.on('connect', () => {
+            statusDiv.textContent = 'Connected';
+            statusDiv.className = 'status connected';
+            console.log('Connected to server.');
+        });
+        
+        socket.on('disconnect', () => {
+            statusDiv.textContent = 'Disconnected';
+            statusDiv.className = 'status disconnected';
+            isSubscribed = false;
+            subscribeBtn.textContent = 'Subscribe';
+            console.log('Disconnected from server.');
+        });
+        
+        // Main data handler
+        socket.on('combined_update', (data) => {
+            if (!isSubscribed) return;
+
+            // --- Frame Update ---
+            if (data.frame) {
+                videoElement.src = 'data:image/jpeg;base64,' + data.frame;
+            }
+
+            // --- Meta (Pose) Update ---
+            let peopleCount = 0;
+            if (data.meta) {
+                // The meta object has one key, which is the task name (e.g., 'yolov8n-pose.pose').
+                const taskName = Object.keys(data.meta)[0];
+                if (taskName && data.meta[taskName] && Array.isArray(data.meta[taskName].keypoints)) {
+                    peopleCount = data.meta[taskName].keypoints.length;
+                }
+            }
+            peopleSpan.textContent = peopleCount;
+        });
+        
+        // Button handler
+        subscribeBtn.onclick = () => {
+            if (!isSubscribed) {
+                socket.emit('subscribe_combined');
+                subscribeBtn.textContent = 'Unsubscribe';
+                isSubscribed = true;
+                console.log('Subscribed to combined stream.');
+            } else {
+                socket.emit('unsubscribe_combined');
+                subscribeBtn.textContent = 'Subscribe';
+                isSubscribed = false;
+                console.log('Unsubscribed from combined stream.');
+            }
+        };
+
+        // Handle tab visibility to save resources
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                if (isSubscribed) {
+                    // When tab is hidden, automatically unsubscribe
+                    socket.emit('unsubscribe_combined');
+                    subscribeBtn.textContent = 'Subscribe';
+                    isSubscribed = false;
+                    console.log('Tab hidden, auto-unsubscribed to save resources.');
+                }
+            }
+        });
+    </script>
+</body>
+</html>
