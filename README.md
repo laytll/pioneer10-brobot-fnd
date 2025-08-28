@@ -1,114 +1,117 @@
-# Pose Estimation React Frontend
+# Brobot Frontend (Pose & Rep Coach)
 
-A modern React application for pose estimation keypoint extraction and analysis. This frontend connects to a Flask backend running the YOLOv8 pose model.
+Lightweight React UI for live shoulder press pose tracking, per-arm angle progress bars, rep counting, and movement phase feedback. Connects to a backend that streams a combined WebSocket feed (video frames + keypoints). 
 
-React SPA with a single entry point (src/index.js) mounting App (src/App.js).
-UI components under src/components, a custom counting hook in src/hooks, utility math in src/utils, and a WebSocket abstraction in src/services. API endpoints/config live in src/config.
-Likely Create React App (judging by structure), but confirm via package.json.
-Video source is streamed from the backend (WebSocket or MJPEG) -> keypoints (server-generated) consumed by the frontend
-keypoints -> utils/poseCalculations -> phase string
-phase -> useRepCounter.onPhase -> count state
-count/target -> RepCounter UI
-Optional on-screen debugging components have been removed as part of simplification.
+## 1. Quick Start (TL;DR)
 
-## Features
+Have the backend runnning on your Axelera Metis evaluation system.
 
-- 🖼️ **Image Upload**: Drag & drop or file selection for image upload
-- 🎯 **Keypoint Detection**: Automatic pose keypoint extraction using YOLOv8
-- 📐 **Angle Analysis**: Real-time arm angle calculations for workout form analysis
-- 📊 **Data Export**: CSV export with keypoint coordinates and confidence scores
-- 🎨 **Modern UI**: Clean, responsive design with gradient backgrounds
-- 📱 **Mobile Friendly**: Responsive layout that works on all devices
-
-## Setup
-
-### Prerequisites
-
-- Node.js 16+
-- npm or yarn
-- Flask backend running on port 5000
-
-### Installation
-
-1. Navigate to the frontend directory:
-
-   ```bash
-   cd frontend
-   ```
-
-2. Install dependencies:
-
-   ```bash
-   npm install
-   ```
-
-3. Start the development server:
-
-   ```bash
-   npm start
-   ```
-
-The app will open in your browser at `http://localhost:3000`.
-
-### Backend Setup
-
-Make sure the Flask backend is running on port 5000:
+On your client device with Node & npm:
 
 ```bash
-cd ..  # Back to main directory
-python app.py
+git clone <repo-url>
+cd pioneer10-brobot-fnd
+npm install
+npm start
 ```
 
-## Usage
+Open <http://localhost:3000> and set / confirm the backend URL in the bottom bar (or add `?backend=http://IP:PORT` to the address).
 
-1. **Upload Image**: Drag and drop an image or click "Choose File" to select an image
-2. **View Results**: The processed image with keypoints will be displayed
-3. **Analyze Angles**: Switch to the "Angle Analysis" tab to see arm angle calculations
-4. **Export Data**: Use the "CSV Export" tab to copy or download keypoint data
+## 2. Prerequisites
 
-## Architecture
+Mandatory:
 
-- **Frontend**: React with modern hooks and functional components
-- **Backend**: Flask with YOLOv8 pose estimation model
-- **API**: RESTful JSON API for image processing
-- **Calculations**: Client-side pose analysis (angles, form, metrics)
+1. Node.js 18+
+2. npm (ships with Node)
+3. Backend providing a WebSocket endpoint that emits a 'combined' channel payload with:
+   - `frame` (base64 JPEG) and/or binary frame
+   - `meta.master_detections.keypoints` (array of person keypoint arrays)
+   - optional `meta.master_detections.scores`, `boxes`, `mirrored`, `format`
 
-## API Endpoints
+Recommended (dev quality):
 
-- `POST /api/extract_keypoints`: Upload image and get keypoints + annotated image
+4. This was only tested on Google Chrome
 
-## File Structure
+## 3. Installation & Environment
+
+1. Clone & install deps:
+
+   ```bash
+    git clone <repo-url>
+    cd pioneer10-brobot-fnd
+    npm install
+    ```
+    
+2. Start dev server:
+
+   ```bash
+    npm start
+    ```
+
+3. Configure backend URL (choose one):
+
+   - **Recommended:** In-app bottom bar input (persists to localStorage, auto-reloads)
+   - Query param (immediate, not persisted): `http://localhost:3000/?backend=http://192.168.1.50:5000`
+   - (Fallback) default inside `src/config/api.js` if neither of the above set
+
+4. Begin stream: press “Start Live Stream”. You should see video canvas + rep UI populate when frames/keypoints arrive.
+
+## 4. Runtime Data Flow
 
 ```text
-frontend/
-├── public/
-│   └── index.html
-├── src/
-│   ├── components/
-│   │   ├── ImageUpload.js        # Image upload component
-│   │   └── KeypointAnalysis.js   # Analysis and visualization
-│   ├── utils/
-│   │   └── poseCalculations.js   # Pose analysis utilities
-│   ├── App.js                    # Main application
-│   ├── App.css                   # Application styles
-│   ├── index.js                  # React entry point
-│   └── index.css                 # Global styles
-└── package.json
+WebSocket 'combined' message
+   ├─ frame (jpeg/base64) → VideoFeedPanel draws to <canvas>
+   └─ meta.keypoints      → AnalysisPanel → analyzePose()
+                                                 ├─ angles (left/right elbow chain)
+                                                 ├─ phase classification (down / in_motion / up / etc.)
+                                                 └─ symmetry + quality
+                                                            ↓
+                                              useRepCounter.onPhase (counts reps on low→up transitions)
+                                                            ↓
+                                              RepCounter + RepProgressBar visual feedback
 ```
 
-## Technologies
+## 5. File / Directory Overview
 
-- **React 18**: Modern React with hooks
-- **Axios**: HTTP client for API calls
-- **React Dropzone**: Drag & drop file upload
-- **Lucide React**: Beautiful icons
-- **CSS Grid/Flexbox**: Modern responsive layouts
+```text
+src/
+   index.js                # React entry point
+   index.css               # Global/base styles
+   App.js                  # Root component wiring BrobotDashboard
+   config/
+      api.js                # Backend base URL resolver (query param > localStorage > default)
+   components/
+      BrobotDashboard.js    # High-level layout: analysis panel, video panel, controls
+      AnalysisPanel.js      # Pose processing, phase banner, bars, symmetry, rep wiring
+      VideoFeedPanel.js     # Canvas drawing (frames + keypoint overlay)
+      RepCounter.js         # Circular rep display, target controls (+ / − / Reset)
+      RepProgressBar.js     # Vertical angle bar with phase zones & current fill
+   hooks/
+      useRepCounter.js      # Rep counting logic (phase transition driven)
+      usePageVisibility.js  # Pauses streaming when tab hidden (energy/bandwidth save)
+   services/
+      websocketService.js   # Subscription-based wrapper over WebSocket events
+   utils/
+      poseCalculations.js   # analyzePose pipeline (angles, phases, symmetry, quality)
+      logger.js             # Level-based console logging
+package.json              # Scripts & dependencies
+README.md                 # This file
+```
 
-## Future Enhancements
+Key pipeline (`poseCalculations.analyzePose`):
 
-- Real-time video analysis
-- Multiple workout type analysis
-- Rep counting algorithms
-- Form scoring and feedback
-- Progress tracking
-- Additional pose analysis features
+1. Extract left/right elbow chain (shoulder–elbow–wrist) angles.
+2. Classify each angle into configured phases.
+3. Compute symmetry & per-side quality categories.
+4. Determine overall phase from averaged angle.
+5. Return object consumed by UI + rep logic.
+
+## 6. Extending
+
+(Theory) Add new exercise:
+
+1. Edit `EXERCISE_CONFIG` in `poseCalculations.js` with new `angle_points`, `phases`, `scoring_map`.
+2. Pass the new `exerciseType` into `App` / `BrobotDashboard` (UI selection not yet implemented).
+3. Adjust `RepProgressBar` if zones differ (colors or range layout).
+
+Add gamification (examples): streak tracking, badges, angle smoothing, predictive coaching.
