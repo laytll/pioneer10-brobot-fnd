@@ -29,7 +29,7 @@ function getBaseUrl() {
   }
 
   // 3. Fallback to the hardcoded default
-  return 'http://localhost:5001';
+  return 'http://localhost:5000';
 }
 
 const API_CONFIG = {
