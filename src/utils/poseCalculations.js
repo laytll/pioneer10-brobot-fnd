@@ -234,6 +234,7 @@ export function analyzePose(keypoints, exerciseType) {
       symmetry: symmetry.score,
       form: Math.round(formScore),
     },
+    config: config, // Add the config to the returned object
     // For direct use in rep counter logic
     at_up_rep: overallPhase?.key === 'up_position',
     at_low_rep: overallPhase?.key === 'down_position',

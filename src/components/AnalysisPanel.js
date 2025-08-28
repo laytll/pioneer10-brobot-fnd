@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import websocketService from '../services/websocketService';
 import logger from '../utils/logger';
-import { BarChart3 } from 'lucide-react';
 import { analyzePose } from '../utils/poseCalculations';
 import useRepCounter from '../hooks/useRepCounter';
 import RepCounter from './RepCounter';
+import RepProgressBar from './RepProgressBar';
 
 function throttleLatest(fn, intervalMs) {
   let last = 0;
@@ -218,21 +218,35 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
 
         </div>
 
-        <div className="p-4 bg-gray-50 rounded-lg">
-          <h3 className="text-lg font-semibold text-gray-700 mb-3 flex items-center">
-            <BarChart3 className="mr-2" />
-            Technical Details
-          </h3>
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div>
-              <p><strong>Left Arm Angle:</strong> {angles.left?.toFixed(1) ?? 'N/A'}</p>
-              <p><strong>Right Arm Angle:</strong> {angles.right?.toFixed(1) ?? 'N/A'}</p>
+        {/* --- Rep Power Bars (Side-by-Side) --- */}
+        <div
+          style={{
+            display: 'flex',
+            gap: 48,
+            justifyContent: 'center',
+            alignItems: 'flex-end',
+            padding: 16,
+            background: '#f8fafc',
+            borderRadius: 12,
+          }}
+        >
+          <RepProgressBar
+            angle={angles.left}
+            config={analysis.config}
+            title="Left Arm"
+          />
+
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', paddingBottom: 12 }}>
+              <h3 style={{ fontSize: 18, fontWeight: 600, color: '#374151', margin: 0 }}>Symmetry</h3>
+              <p style={{ fontSize: 40, fontWeight: 700, color: '#1d4ed8', margin: '4px 0 0' }}>{scores.symmetry}</p>
+              <p style={{ fontSize: 12, color: '#6b7280', margin: '4px 0 0' }}>Diff: {analysis.quality.symmetry.diff?.toFixed(1) ?? 'N/A'}°</p>
             </div>
-            <div>
-              <p><strong>Symmetry Score:</strong> {scores.symmetry}</p>
-              <p><strong>Symmetry Diff:</strong> {analysis.quality.symmetry.diff?.toFixed(1) ?? 'N/A'}°</p>
-            </div>
-          </div>
+
+          <RepProgressBar
+            angle={angles.right}
+            config={analysis.config}
+            title="Right Arm"
+          />
         </div>
 
       </div>
