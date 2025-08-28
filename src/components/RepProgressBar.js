@@ -52,12 +52,11 @@ const RepProgressBar = ({ angle, config, title }) => {
     <div style={wrapperStyle}>
       <h4 style={titleStyle}>{title}</h4>
       <div style={barStyle}>
-        <div style={getZoneStyle(phases.insufficient, '#fecaca')}></div>
-        <div style={getZoneStyle(phases.down_position, '#fed7aa')}></div>
-        <div style={getZoneStyle(phases.in_motion_down, '#bfdbfe')}></div>
-        <div style={getZoneStyle(phases.in_motion_up, '#93c5fd')}></div>
-        <div style={getZoneStyle(phases.up_position, '#bbf7d0')}></div>
-        <div style={getZoneStyle(phases.hyperextension, '#fca5a5')}></div>
+  <div style={getZoneStyle(phases.insufficient, '#fca5a5')}></div>
+  <div style={getZoneStyle(phases.down_position, '#bbf7d0')}></div>
+  <div style={getZoneStyle(phases.in_motion, '#93c5fd')}></div>
+  <div style={getZoneStyle(phases.up_position, '#bbf7d0')}></div>
+  <div style={getZoneStyle(phases.hyperextension, '#fca5a5')}></div>
         <div style={{ position: 'absolute', left: 0, bottom: 0, width: '100%', background: '#2563eb', height: `${progressPercent}%`, transition: 'height 100ms linear' }}></div>
       </div>
       <p style={angleTextStyle}>{safeAngle.toFixed(0)}°</p>

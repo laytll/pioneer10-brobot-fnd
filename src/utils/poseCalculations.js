@@ -60,9 +60,8 @@ export const EXERCISE_CONFIG = {
       up_position:   { min: 140, max: 170, name: 'Top Position' },
       // The 'down' or starting position of the repetition.
       down_position: { min: 40,  max: 69,  name: 'Starting Position' },
-      // The transitional phases.
-      in_motion_up:  { min: 90,  max: 139, name: 'In Motion' },
-      in_motion_down:{ min: 70,  max: 89,  name: 'In Motion' },
+  // The transitional phase (combined up & down path).
+  in_motion:     { min: 70,  max: 139, name: 'In Motion' },
       // Error/Warning states.
       hyperextension:  { min: 171, max: 180, name: 'Hyperextended' },
       insufficient:    { min: 0,   max: 39,  name: 'Insufficient Range' }
