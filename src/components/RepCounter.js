@@ -47,7 +47,7 @@ export default function RepCounter({ initialTarget = 10, className = '', control
       </div>
 
       {/* Caption */}
-      <div style={{ minHeight: 28, fontSize: 18, color: isMet ? '#28a745' : isClose ? '#ff9800' : '#6c757d', fontWeight: 700 }}>
+      <div style={{ minHeight: 28, fontSize: 26, color: isMet ? '#28a745' : isClose ? '#ff9800' : '#6c757d', fontWeight: 700 }}>
         {isMet ? 'Target met ✅' : isClose ? `${delta} to go` : `Target: ${target}`}
       </div>
 

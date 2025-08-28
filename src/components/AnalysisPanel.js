@@ -262,7 +262,7 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
           <RepProgressBar
             angle={angles.left}
             config={analysis.config}
-            title="Left Arm"
+            // title="Left"
           />
 
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', paddingBottom: 12 }}>
@@ -274,7 +274,7 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
           <RepProgressBar
             angle={angles.right}
             config={analysis.config}
-            title="Right Arm"
+            // title="Right"
           />
         </div>
 
