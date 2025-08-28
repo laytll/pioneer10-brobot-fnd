@@ -185,14 +185,45 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
   }
 
   const { angles, phases, scores } = analysis;
-  const overallPhaseName = phases.overall?.name || 'N/A';
-  const atUpRep = analysis.at_up_rep;
-  const atLowRep = analysis.at_low_rep;
+  const overallPhase = phases.overall;
+  const overallPhaseName = overallPhase?.name || 'N/A';
+  const overallPhaseKey = overallPhase?.key;
 
-  const getPhaseColor = () => {
-    if (atUpRep) return 'bg-green-500 text-white';
-    if (atLowRep) return 'bg-orange-500 text-white';
-    return 'bg-gray-200 text-gray-800';
+  // Phase color mapping for glow effect
+  const phaseColors = {
+    up_position:      { base: '#16a34a', accent: '#22c55e' },
+    down_position:    { base: '#16a34a', accent: '#22c55e' },
+    in_motion:        { base: '#2563eb', accent: '#3b82f6' },
+    insufficient:     { base: '#dc2626', accent: '#ef4444' },
+    hyperextension:   { base: '#dc2626', accent: '#ef4444' },
+    default:          { base: '#6b7280', accent: '#9ca3af' }
+  };
+
+  const activeColors = phaseColors[overallPhaseKey] || phaseColors.default;
+  // Width should match the full span from left edge of '-' to right edge of '+' buttons in RepCounter
+  // (- 96) + gap(20) + (Reset 180) + gap(20) + (+ 96) = 412
+  const BUTTON_WIDTH = 412;
+  const phaseCardStyle = {
+    background: `linear-gradient(135deg, ${activeColors.base} 0%, ${activeColors.accent} 90%)`,
+    color: '#ffffff',
+    borderRadius: 10,
+    padding: '12px 8px',
+    textAlign: 'center',
+    boxShadow: `0 0 0 2px ${activeColors.base}55, 0 0 14px 4px ${activeColors.accent}55`,
+    transition: 'all 250ms ease',
+    transform: 'translateZ(0)',
+    width: BUTTON_WIDTH,
+    boxSizing: 'border-box'
+  };
+  const phaseSectionStyle = {
+    flex: 1,
+    display: 'flex',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderTop: '2px solid #e5e7eb',
+    borderBottom: '2px solid #e5e7eb',
+    padding: '12px 0',
+    margin: '4px 0'
   };
 
   return (
@@ -207,9 +238,11 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
 
           {/* Removed Overall Form Score card */}
 
-          <div className={`p-4 rounded-lg text-center transition-colors duration-300 ${getPhaseColor()}`}>
-            <h3 className="text-lg font-semibold mb-2">Range of Motion</h3>
-            <p className="text-3xl font-bold">{overallPhaseName}</p>
+          <div style={phaseSectionStyle}>
+            <div style={phaseCardStyle}>
+              <h3 style={{ fontSize: 16, fontWeight: 600, margin: 0, opacity: 0.9 }}>Range Of Motion</h3>
+              <p style={{ fontSize: 26, fontWeight: 700, margin: '4px 0 0' }}>{overallPhaseName}</p>
+            </div>
           </div>
 
         </div>
