@@ -4,7 +4,7 @@ import AnalysisPanel from './AnalysisPanel';
 import API_CONFIG from '../config/api';
 import websocketService from '../services/websocketService';
 import logger from '../utils/logger';
-import { usePageVisibility } from '../hooks/usePageVisibility'; // Import the new hook
+import { usePageVisibility } from '../hooks/usePageVisibility';
 
 const BrobotDashboard = ({ exerciseType }) => {
   // Track whether connection listeners have been attached to avoid duplicates
@@ -14,13 +14,10 @@ const BrobotDashboard = ({ exerciseType }) => {
   const [serverStatus, setServerStatus] = useState(null);
   const [connectionStatus, setConnectionStatus] = useState({ connected: false });
   
-  // Updated state to hold the new, richer analysis object
   const [analysisMetrics, setAnalysisMetrics] = useState(null);
   
-  // Use the new hook to track page visibility
   const isPageVisible = usePageVisibility();
 
-  // Updated callback to simply store the entire metrics object
   const updateAnalysisMetrics = useCallback((metrics) => {
     setAnalysisMetrics(metrics);
   }, []);
@@ -53,7 +50,7 @@ const BrobotDashboard = ({ exerciseType }) => {
       if (!websocketService.isReady()) websocketService.connect();
       return;
     }
-  logger.info('🔌 Connecting to WebSocket...');
+  logger.info('Connecting to WebSocket...');
 
     websocketService.on('connection_status', (status) => {
       setConnectionStatus(status);
@@ -84,7 +81,7 @@ const BrobotDashboard = ({ exerciseType }) => {
   }, [connectWebSocket]);
 
   const startStream = async () => {
-  logger.info('🚀 Starting WebSocket stream...');
+  logger.info('Starting WebSocket stream...');
     const serverOk = await checkServerStatus();
     if (!serverOk) {
       setError('Cannot connect to server - please check server status');
@@ -99,11 +96,11 @@ const BrobotDashboard = ({ exerciseType }) => {
 
     setIsStreaming(true);
     setError(null);
-  logger.info('✅ WebSocket stream started successfully');
+  logger.info('WebSocket stream started successfully');
   };
 
   const stopStream = useCallback(() => {
-    logger.info('🛑 Stopping WebSocket stream...');
+    logger.info('Stopping WebSocket stream...');
     setIsStreaming(false);
     // Children will handle their own unsubscriptions
   }, []);
@@ -123,7 +120,7 @@ const BrobotDashboard = ({ exerciseType }) => {
     checkServerStatus();
     return () => {
       // Cleanup on component unmount
-  logger.debug('🧹 Cleaning up BrobotDashboard component...');
+  logger.debug('Cleaning up BrobotDashboard component...');
       websocketService.unsubscribeAll();
       if (typeof websocketService.off === 'function') {
         websocketService.off('connection_status');

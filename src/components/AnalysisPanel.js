@@ -1,6 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import KeypointAnalysis from './KeypointAnalysis';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import websocketService from '../services/websocketService';
+import logger from '../utils/logger';
+import { BarChart3 } from 'lucide-react';
+import { analyzePose } from '../utils/poseCalculations';
+import useRepCounter from '../hooks/useRepCounter';
+import RepCounter from './RepCounter';
 
 function throttleLatest(fn, intervalMs) {
   let last = 0;
@@ -31,8 +35,70 @@ function throttleLatest(fn, intervalMs) {
   };
 }
 
-const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStreaming, onMetrics }) {
+const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStreaming, onMetrics, repController: externalRepController = null }) {
   const [localData, setLocalData] = useState(null);
+
+  const internalController = useRepCounter({ initialTarget: 10 });
+  const repController = externalRepController || internalController;
+
+  const onMetricsCbRef = useRef(onMetrics);
+  const onPhaseHandlerRef = useRef(repController?.onPhase);
+
+  useEffect(() => {
+    onMetricsCbRef.current = onMetrics;
+  }, [onMetrics]);
+
+  useEffect(() => {
+    onPhaseHandlerRef.current = repController?.onPhase;
+  }, [repController]);
+
+  const processedData = useMemo(() => {
+    if (!localData || !localData.keypoints || localData.keypoints.length === 0) return null;
+
+    let keypoints = localData.keypoints;
+    if (Array.isArray(keypoints) && keypoints.length > 0 && Array.isArray(keypoints[0])) {
+      keypoints = keypoints[0];
+    }
+
+    if (!Array.isArray(keypoints) || keypoints.length === 0) return null;
+
+    const analysis = analyzePose(keypoints, exerciseType);
+    return { analysis, originalData: localData };
+  }, [localData, exerciseType]);
+
+  useEffect(() => {
+    if (!processedData || !processedData.analysis) return;
+
+    const phase = processedData.analysis.phases.overall?.key || null;
+    logger.debug('[AnalysisPanel] phase', phase);
+
+    const onPhaseFn = onPhaseHandlerRef.current;
+    if (typeof onPhaseFn === 'function') onPhaseFn(phase);
+  }, [processedData]);
+
+  const lastMetricsRef = useRef(null);
+  useEffect(() => {
+    if (!processedData || !processedData.analysis) return;
+    
+    const { analysis } = processedData;
+    const { quality, scores } = analysis;
+
+    let avgConfidence = localData?.detection_confidence || 0;
+
+    const metrics = {
+      quality: quality,
+      avgConfidence: avgConfidence,
+      formScore: scores.form,
+    };
+
+    if (JSON.stringify(metrics) !== JSON.stringify(lastMetricsRef.current)) {
+      lastMetricsRef.current = metrics;
+      const metricsCb = onMetricsCbRef.current;
+      if (typeof metricsCb === 'function') {
+        try { metricsCb(metrics); } catch (e) {}
+      }
+    }
+  }, [processedData, localData]);
 
   const keypointNames = useMemo(() => [
     'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
@@ -42,7 +108,6 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
   ], []);
 
   const toKeypointsData = useCallback((data) => {
-    // New raw meta passthrough shape: data.meta.{task}.keypoints => [N,17,3]
     if (data?.meta && typeof data.meta === 'object') {
       const meta = data.meta;
       const task = meta.master_detections
@@ -53,7 +118,6 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
         const kpAll = Array.isArray(taskMeta.keypoints) ? taskMeta.keypoints : [];
         const boxes = Array.isArray(taskMeta.boxes) ? taskMeta.boxes : null;
         const scores = Array.isArray(taskMeta.scores) ? taskMeta.scores : null;
-        // Choose person index: highest score if available, else 0
         let idx = 0;
         if (Array.isArray(scores) && scores.length === kpAll.length && scores.length > 0) {
           let max = -Infinity;
@@ -61,7 +125,7 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
             if (scores[i] > max) { max = scores[i]; idx = i; }
           }
         }
-        const selected = kpAll.length > 0 ? kpAll[idx] : null; // [17,3]
+        const selected = kpAll.length > 0 ? kpAll[idx] : null;
         return {
           success: true,
           keypoints: selected ? [selected] : [],
@@ -103,12 +167,12 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
     };
   }, [isStreaming, handlePoseDataThrottled]);
 
-  return (
-    <div className="panel">
-      <h2>Brobot 🤖 AI Gym Buddy 💪</h2>
-      {localData ? (
-        <KeypointAnalysis data={localData} exerciseType={exerciseType} onMetricsComputed={onMetrics} />
-      ) : (
+  const analysis = processedData?.analysis;
+
+  if (!analysis) {
+    return (
+      <div className="panel">
+        <h2>Brobot 🤖 AI Gym Buddy 💪</h2>
         <div style={{ textAlign: 'center', color: '#6c757d', padding: '40px' }}>
           <p>Start the live stream to see pose analysis</p>
           {isStreaming && (
@@ -117,7 +181,61 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
             </p>
           )}
         </div>
-      )}
+      </div>
+    );
+  }
+
+  const { angles, phases, scores } = analysis;
+  const overallPhaseName = phases.overall?.name || 'N/A';
+  const atUpRep = analysis.at_up_rep;
+  const atLowRep = analysis.at_low_rep;
+
+  const getPhaseColor = () => {
+    if (atUpRep) return 'bg-green-500 text-white';
+    if (atLowRep) return 'bg-orange-500 text-white';
+    return 'bg-gray-200 text-gray-800';
+  };
+
+  return (
+    <div className="panel">
+      <h2>Brobot 🤖 AI Gym Buddy 💪</h2>
+      <div className="keypoint-analysis p-4 space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          
+          <div className="col-span-1 md:col-span-1">
+            <RepCounter controller={repController} />
+          </div>
+
+          <div className="p-4 bg-gray-100 rounded-lg text-center">
+            <h3 className="text-lg font-semibold text-gray-700 mb-2">Overall Form Score</h3>
+            <p className="text-5xl font-bold text-blue-600">{scores.form}</p>
+          </div>
+
+          <div className={`p-4 rounded-lg text-center transition-colors duration-300 ${getPhaseColor()}`}>
+            <h3 className="text-lg font-semibold mb-2">Range of Motion</h3>
+            <p className="text-3xl font-bold">{overallPhaseName}</p>
+          </div>
+
+        </div>
+
+        <div className="p-4 bg-gray-50 rounded-lg">
+          <h3 className="text-lg font-semibold text-gray-700 mb-3 flex items-center">
+            <BarChart3 className="mr-2" />
+            Technical Details
+          </h3>
+          <div className="grid grid-cols-2 gap-4 text-sm">
+            <div>
+              <p><strong>Left Arm Angle:</strong> {angles.left?.toFixed(1) ?? 'N/A'}</p>
+              <p><strong>Right Arm Angle:</strong> {angles.right?.toFixed(1) ?? 'N/A'}</p>
+            </div>
+            <div>
+              <p><strong>Symmetry Score:</strong> {scores.symmetry}</p>
+              <p><strong>Symmetry Diff:</strong> {analysis.quality.symmetry.diff?.toFixed(1) ?? 'N/A'}°</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
     </div>
   );
 });
