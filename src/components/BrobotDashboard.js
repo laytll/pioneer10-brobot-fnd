@@ -4,7 +4,7 @@ import AnalysisPanel from './AnalysisPanel';
 import API_CONFIG from '../config/api';
 import websocketService from '../services/websocketService';
 import logger from '../utils/logger';
-import { usePageVisibility } from '../hooks/usePageVisibility';
+import { usePageVisibility } from '../hooks/usePageVisibility'; // Import the new hook
 
 const BrobotDashboard = ({ exerciseType }) => {
   // Track whether connection listeners have been attached to avoid duplicates
@@ -14,10 +14,16 @@ const BrobotDashboard = ({ exerciseType }) => {
   const [serverStatus, setServerStatus] = useState(null);
   const [connectionStatus, setConnectionStatus] = useState({ connected: false });
   
+  // Updated state to hold the new, richer analysis object
   const [analysisMetrics, setAnalysisMetrics] = useState(null);
   
+  // State for the backend URL input
+  const [backendUrlInput, setBackendUrlInput] = useState(API_CONFIG.BASE_URL);
+
+  // Use the new hook to track page visibility
   const isPageVisible = usePageVisibility();
 
+  // Updated callback to simply store the entire metrics object
   const updateAnalysisMetrics = useCallback((metrics) => {
     setAnalysisMetrics(metrics);
   }, []);
@@ -50,7 +56,7 @@ const BrobotDashboard = ({ exerciseType }) => {
       if (!websocketService.isReady()) websocketService.connect();
       return;
     }
-  logger.info('Connecting to WebSocket...');
+  logger.info('🔌 Connecting to WebSocket...');
 
     websocketService.on('connection_status', (status) => {
       setConnectionStatus(status);
@@ -81,7 +87,7 @@ const BrobotDashboard = ({ exerciseType }) => {
   }, [connectWebSocket]);
 
   const startStream = async () => {
-  logger.info('Starting WebSocket stream...');
+  logger.info('🚀 Starting WebSocket stream...');
     const serverOk = await checkServerStatus();
     if (!serverOk) {
       setError('Cannot connect to server - please check server status');
@@ -96,14 +102,21 @@ const BrobotDashboard = ({ exerciseType }) => {
 
     setIsStreaming(true);
     setError(null);
-  logger.info('WebSocket stream started successfully');
+  logger.info('✅ WebSocket stream started successfully');
   };
 
   const stopStream = useCallback(() => {
-    logger.info('Stopping WebSocket stream...');
+    logger.info('🛑 Stopping WebSocket stream...');
     setIsStreaming(false);
     // Children will handle their own unsubscriptions
   }, []);
+
+  // Handler to save the new backend URL
+  const handleSaveBackendUrl = () => {
+    localStorage.setItem('brobot:backendUrl', backendUrlInput);
+    // Reload the page to apply the new settings everywhere
+    window.location.reload();
+  };
 
   // Effect to automatically stop the stream when the page is hidden
   useEffect(() => {
@@ -120,7 +133,7 @@ const BrobotDashboard = ({ exerciseType }) => {
     checkServerStatus();
     return () => {
       // Cleanup on component unmount
-  logger.debug('Cleaning up BrobotDashboard component...');
+  logger.debug('🧹 Cleaning up BrobotDashboard component...');
       websocketService.unsubscribeAll();
       if (typeof websocketService.off === 'function') {
         websocketService.off('connection_status');
@@ -285,18 +298,35 @@ const BrobotDashboard = ({ exerciseType }) => {
                 fontWeight: 'bold',
               }}
             >
-              {analysisMetrics.formScore != null && <span>Form Score: {analysisMetrics.formScore}</span>}
+              {/* {analysisMetrics.formScore != null && <span>Form Score: {analysisMetrics.formScore}</span>} */}
               {analysisMetrics.avgConfidence != null && (
                 <span style={{ marginLeft: 8, fontWeight: 'normal', color: '#6c757d' }}>
-                  (Conf: {analysisMetrics.avgConfidence.toFixed(2)})
+                  Person Confidence: {analysisMetrics.avgConfidence.toFixed(2)*100}%
                 </span>
               )}
             </div>
           )}
         </div>
 
-        {/* Right: error if any */}
-        <div style={{ minWidth: 200, textAlign: 'right' }}>
+        {/* Right: Backend URL config and error display */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 200, justifyContent: 'flex-end' }}>
+          {/* Backend URL Input */}
+          <input
+            type="text"
+            value={backendUrlInput}
+            onChange={(e) => setBackendUrlInput(e.target.value)}
+            placeholder="http://localhost:5001"
+            style={{ fontSize: 12, padding: '6px 8px', borderRadius: 4, border: '1px solid #ced4da', width: 180 }}
+            title="Set backend server address"
+          />
+          <button 
+            onClick={handleSaveBackendUrl} 
+            style={{ fontSize: 12, padding: '6px 10px', cursor: 'pointer', border: '1px solid #007bff', background: '#e7f3ff', color: '#007bff', borderRadius: 4 }}
+            title="Save and reload"
+          >
+            Save
+          </button>
+
           {error && (
             <div
               style={{
@@ -307,6 +337,7 @@ const BrobotDashboard = ({ exerciseType }) => {
                 border: '1px solid #f5c6cb',
                 display: 'inline-block',
                 fontSize: 12,
+                marginLeft: 16,
               }}
             >
               {error}
