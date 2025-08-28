@@ -62,14 +62,7 @@ const VideoFeedPanel = React.memo(function VideoFeedPanel({
     const dy = Math.floor((ch - dh) / 2);
     ctx.clearRect(0, 0, cw, ch);
     ctx.drawImage(bitmap, dx, dy, dw, dh);
-    // Visual hint on new decoded frames
-    if (isNewFrame) {
-      ctx.save();
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = 'rgba(0, 200, 255, 0.6)';
-      ctx.strokeRect(dx + 3, dy + 3, dw - 6, dh - 6);
-      ctx.restore();
-    }
+  // Removed blue border highlight around new frames
     // Update FPS on new frames
     if (isNewFrame) {
       const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
