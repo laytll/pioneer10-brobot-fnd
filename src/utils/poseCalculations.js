@@ -203,13 +203,10 @@ export function analyzePose(keypoints, exerciseType) {
   // 4. Score symmetry
   const symmetry = scoreSymmetry(leftArmAngle, rightArmAngle, config);
 
-  // 5. Determine overall phase and form score
-  // (A simple approach: use the average angle for overall phase classification)
+  // 5. Determine overall phase
+  // (Use the average angle for overall phase classification)
   const avgAngle = (leftArmAngle !== null && rightArmAngle !== null) ? (leftArmAngle + rightArmAngle) / 2 : (leftArmAngle || rightArmAngle);
   const overallPhase = classifyPhase(avgAngle, config);
-  
-  // Overall score can be a weighted average of individual arms and symmetry
-  const formScore = (leftQuality.score + rightQuality.score + symmetry.score) / 3;
 
   // --- Pipeline End ---
 
@@ -232,7 +229,6 @@ export function analyzePose(keypoints, exerciseType) {
       left: leftQuality.score,
       right: rightQuality.score,
       symmetry: symmetry.score,
-      form: Math.round(formScore),
     },
     config: config, // Add the config to the returned object
     // For direct use in rep counter logic

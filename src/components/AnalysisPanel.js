@@ -81,14 +81,13 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
     if (!processedData || !processedData.analysis) return;
     
     const { analysis } = processedData;
-    const { quality, scores } = analysis;
+  const { quality } = analysis;
 
     let avgConfidence = localData?.detection_confidence || 0;
 
     const metrics = {
       quality: quality,
       avgConfidence: avgConfidence,
-      formScore: scores.form,
     };
 
     if (JSON.stringify(metrics) !== JSON.stringify(lastMetricsRef.current)) {
@@ -206,10 +205,7 @@ const AnalysisPanel = React.memo(function AnalysisPanel({ exerciseType, isStream
             <RepCounter controller={repController} />
           </div>
 
-          <div className="p-4 bg-gray-100 rounded-lg text-center">
-            <h3 className="text-lg font-semibold text-gray-700 mb-2">Overall Form Score</h3>
-            <p className="text-5xl font-bold text-blue-600">{scores.form}</p>
-          </div>
+          {/* Removed Overall Form Score card */}
 
           <div className={`p-4 rounded-lg text-center transition-colors duration-300 ${getPhaseColor()}`}>
             <h3 className="text-lg font-semibold mb-2">Range of Motion</h3>
