@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import BrobotDashboard from './components/BrobotDashboard';
-import './App.css';
 
 function App() {
   const [exerciseType, setExerciseType] = useState('shoulder_press');
 
-
+  // This could be moved to a config file or a more central location
   const exerciseOptions = [
     { value: 'shoulder_press', label: 'Shoulder Press' },
     { value: 'single_arm_press', label: 'Single Arm Press' },
@@ -15,8 +14,8 @@ function App() {
   ];
 
   return (
-    <div className="App" style={{ height: '100vh', width: '100vw', overflow: 'hidden' }}>
-  <BrobotDashboard exerciseType={exerciseType} />
+    <div className="App">
+      <BrobotDashboard exerciseType={exerciseType} />
     </div>
   );
 }

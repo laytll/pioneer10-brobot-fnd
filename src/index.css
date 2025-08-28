@@ -16,8 +16,6 @@ body {
   background: #000;
 }
 
-/* Remove centered container constraints for full-bleed layout */
-
 .main-header {
   text-align: center;
   margin-bottom: 30px;
